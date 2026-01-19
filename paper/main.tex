@@ -22,6 +22,24 @@
 \usepackage{amssymb}
 \usepackage{subcaption}
 \usepackage{seqsplit}
+\usepackage[printonlyused]{acronym}
+
+%% Acronym definitions
+\acrodef{A2A}{Agent-to-Agent}
+\acrodef{DHT}{Distributed Hash Table}
+\acrodef{URI}{Uniform Resource Identifier}
+\acrodef{FIPA}{Foundation for Intelligent Physical Agents}
+\acrodef{AMS}{Agent Management System}
+\acrodef{DF}{Directory Facilitator}
+\acrodef{DID}{Decentralized Identifier}
+\acrodef{PASETO}{Platform-Agnostic Security Tokens}
+\acrodef{LLM}{Large Language Model}
+\acrodef{MAS}{Multi-Agent System}
+\acrodef{JSON}{JavaScript Object Notation}
+\acrodef{ABNF}{Augmented Backus-Naur Form}
+\acrodef{TTL}{Time To Live}
+\acrodef{DNS}{Domain Name System}
+\acrodef{URL}{Uniform Resource Locator}
 
 %% Listings configuration for ABNF and code
 \lstdefinelanguage{ABNF}{
@@ -134,15 +152,15 @@ Agent identity determines how agents find, authenticate, and communicate with ea
 
 \subsection{The Agent Identity Problem}
 
-The emergence of LLM-based autonomous agents---from AutoGPT-style systems~\cite{autogpt} to tool-using assistants and multi-agent orchestrators---has revived fundamental questions about agent infrastructure that the MAS community first addressed in the FIPA standards two decades ago~\cite{fipa-ams}. How should agents identify themselves persistently? How do they discover peers with needed capabilities? How do they establish trust across organizational boundaries? As Gartner predicts that 40\% of enterprise applications will feature task-specific AI agents by 2026, these questions have moved from theoretical interest to practical urgency.
+The emergence of \ac{LLM}-based autonomous agents---from AutoGPT-style systems~\cite{autogpt} to tool-using assistants and multi-agent orchestrators---has revived fundamental questions about agent infrastructure that the \ac{MAS} community first addressed in the \acs{FIPA} standards two decades ago~\cite{fipa-ams}. How should agents identify themselves persistently? How do they discover peers with needed capabilities? How do they establish trust across organizational boundaries? As Gartner predicts that 40\% of enterprise applications will feature task-specific AI agents by 2026, these questions have moved from theoretical interest to practical urgency.
 
 Existing approaches share a common limitation: they couple identity to deployment topology, forcing trade-offs between stability and flexibility.
 
-FIPA's Agent Management System (AMS) and Directory Facilitator (DF) provide centralized directory services within a single platform~\cite{fipa-ams}. While effective for closed systems, they exhibit ``poor fault tolerance, scalability related issues'' where ``the DF may become a bottleneck'' as agent populations grow~\cite{fipa-hybrid}. More critically, the centralized architecture breaks down across organizational boundaries---each organization would need to trust and coordinate with a single global registry.
+\ac{FIPA}'s \ac{AMS} and \ac{DF} provide centralized directory services within a single platform~\cite{fipa-ams}. While effective for closed systems, they exhibit ``poor fault tolerance, scalability related issues'' where ``the DF may become a bottleneck'' as agent populations grow~\cite{fipa-hybrid}. More critically, the centralized architecture breaks down across organizational boundaries---each organization would need to trust and coordinate with a single global registry.
 
-The Agent-to-Agent (A2A) protocol, now a Linux Foundation project, takes a different approach: Agent Cards are JSON-LD documents hosted at specific URLs~\cite{a2a-spec}. An agent's identity is literally its URL. When an agent migrates to a new host, its URL changes, invalidating all existing references. Cloud-native deployment patterns---container orchestration, auto-scaling, multi-region failover---become impossible without external coordination to update distributed references.
+The \ac{A2A} protocol, now a Linux Foundation project, takes a different approach: Agent Cards are \ac{JSON}-LD documents hosted at specific \acp{URL}~\cite{a2a-spec}. An agent's identity is literally its URL. When an agent migrates to a new host, its URL changes, invalidating all existing references. Cloud-native deployment patterns---container orchestration, auto-scaling, multi-region failover---become impossible without external coordination to update distributed references.
 
-W3C Decentralized Identifiers (DIDs) provide topology-independent identity through blockchain or distributed ledger anchoring~\cite{did-core}. However, DIDs are generic identity primitives: they lack agent-specific semantics for expressing capabilities or enabling function-based discovery. A requester seeking ``an agent that can translate English to French'' has no standard mechanism to query DID registries by capability.
+W3C \acp{DID} provide topology-independent identity through blockchain or distributed ledger anchoring~\cite{did-core}. However, \acp{DID} are generic identity primitives: they lack agent-specific semantics for expressing capabilities or enabling function-based discovery. A requester seeking ``an agent that can translate English to French'' has no standard mechanism to query DID registries by capability.
 
 \subsection{What's Missing}
 
@@ -158,13 +176,13 @@ A complete agent identity solution for contemporary multi-agent systems requires
 
 \subsection{Our Contribution}
 
-We present the \agenturi{} URI scheme, which provides topology-independent agent identity through a novel combination of content-addressed naming, distributed hash table resolution, cryptographic attestation, and backward-compatible protocol extension.
+We present the \agenturi{} \ac{URI} scheme, which provides topology-independent agent identity through a novel combination of content-addressed naming, \ac{DHT} resolution, cryptographic attestation, and backward-compatible protocol extension.
 
 The scheme encodes three orthogonal components directly in the URI: a \emph{trust root} identifying the authority that attests to the agent's capabilities, a \emph{capability path} describing what the agent does using hierarchical type semantics, and a \emph{unique identifier} distinguishing this agent from others with similar capabilities. For example, \uri{agent://acme.com/translate/en-fr/llm_01h455vb4pex5vsknk084sn02q} identifies a translation agent attested by \texttt{acme.com}, regardless of where that agent currently runs.
 
 Resolution uses distributed hash tables (DHTs) to map URIs to current network endpoints~\cite{kademlia}. Agents register their URIs and endpoints in the DHT; requesters query the DHT to discover current locations. Because DHT keys are derived from capability paths, the system supports efficient prefix-based discovery: a search for ``any translation agent'' queries only the \texttt{translate/*} keyspace subtree, not the entire network.
 
-Trust is established through PASETO tokens~\cite{paseto} that bind capabilities to agent identities. Each trust root signs tokens attesting that specific agents possess claimed capabilities. Requesters verify tokens against trust roots they recognize, enabling cross-organizational collaboration without global consensus on trusted authorities.
+Trust is established through \ac{PASETO} tokens~\cite{paseto} that bind capabilities to agent identities. Each trust root signs tokens attesting that specific agents possess claimed capabilities. Requesters verify tokens against trust roots they recognize, enabling cross-organizational collaboration without global consensus on trusted authorities.
 
 The scheme extends A2A Agent Cards rather than replacing them. Existing A2A agents can adopt \agenturi{} identifiers incrementally by adding a single field to their Agent Cards, gaining topology independence while maintaining compatibility with legacy URL-based consumers.
 
