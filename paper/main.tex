@@ -21,6 +21,7 @@
 \usepackage{booktabs}
 \usepackage{amssymb}
 \usepackage{subcaption}
+\usepackage{seqsplit}
 
 %% Listings configuration for ABNF and code
 \lstdefinelanguage{ABNF}{
@@ -39,8 +40,13 @@
   showstringspaces=false
 }
 
-%% URI highlighting
-\newcommand{\uri}[1]{\texttt{#1}}
+%% URI highlighting - use url package with aggressive breaking
+\makeatletter
+\g@addto@macro\UrlBreaks{\do\/\do\_\do\-\do\.\do\:}
+\g@addto@macro\UrlBigBreaks{\do\/\do\_\do\.}
+\makeatother
+\urlstyle{tt}
+\newcommand{\uri}[1]{\url{#1}}
 \newcommand{\scheme}[1]{\texttt{#1}}
 
 %% Convenience macros
@@ -51,6 +57,7 @@
 %% Document
 %%
 \begin{document}
+\sloppy  % Allow flexible line breaking for long URIs
 
 %%
 %% Title
@@ -153,7 +160,7 @@ A complete agent identity solution for contemporary multi-agent systems requires
 
 We present the \agenturi{} URI scheme, which provides topology-independent agent identity through a novel combination of content-addressed naming, distributed hash table resolution, cryptographic attestation, and backward-compatible protocol extension.
 
-The scheme encodes three orthogonal components directly in the URI: a \emph{trust root} identifying the authority that attests to the agent's capabilities, a \emph{capability path} describing what the agent does using hierarchical type semantics, and a \emph{unique identifier} distinguishing this agent from others with similar capabilities. For example, \uri{agent://acme.com/translate/en-fr/llm\_01h455vb4pex5vsknk084sn02q} identifies a translation agent attested by \texttt{acme.com}, regardless of where that agent currently runs.
+The scheme encodes three orthogonal components directly in the URI: a \emph{trust root} identifying the authority that attests to the agent's capabilities, a \emph{capability path} describing what the agent does using hierarchical type semantics, and a \emph{unique identifier} distinguishing this agent from others with similar capabilities. For example, \uri{agent://acme.com/translate/en-fr/llm_01h455vb4pex5vsknk084sn02q} identifies a translation agent attested by \texttt{acme.com}, regardless of where that agent currently runs.
 
 Resolution uses distributed hash tables (DHTs) to map URIs to current network endpoints~\cite{kademlia}. Agents register their URIs and endpoints in the DHT; requesters query the DHT to discover current locations. Because DHT keys are derived from capability paths, the system supports efficient prefix-based discovery: a search for ``any translation agent'' queries only the \texttt{translate/*} keyspace subtree, not the entire network.
 
@@ -229,7 +236,7 @@ The \agenturi{} scheme achieves topology-independence by separating trust author
 
 The fundamental insight is that trust roots need not be hosting locations. In HTTP URLs, the authority component specifies \emph{where} to find a resource via DNS. In the \agenturi{} scheme, the trust root specifies \emph{who attests} to the agent's identity. Resolution occurs through DHT lookup (Section~\ref{sec:discovery}), not DNS.
 
-Consider \uri{agent://acme.com/workflow/approval/rule\_01h455vb4pex5vsknk084sn02q}. The trust root \texttt{acme.com} means ``Acme Corporation vouches for this agent''---not that the agent runs on \texttt{acme.com}. The agent might run on AWS, Azure, or on-premises; its URI does not change. When it migrates, it re-registers in the DHT under the same URI.
+Consider \uri{agent://acme.com/workflow/approval/rule_01h455vb4pex5vsknk084sn02q}. The trust root \texttt{acme.com} means ``Acme Corporation vouches for this agent''---not that the agent runs on \texttt{acme.com}. The agent might run on AWS, Azure, or on-premises; its URI does not change. When it migrates, it re-registers in the DHT under the same URI.
 
 This decoupling separates three dimensions that URLs conflate:
 \begin{enumerate}
@@ -274,9 +281,9 @@ The prefix classifies \emph{what the agent is}: \texttt{llm} (LLM-based), \textt
 \paragraph{Complete Examples}
 
 \begin{itemize}
-    \item \uri{agent://anthropic.com/assistant/chat/llm\_chat\_01h455vb4pex5vsknk084sn02q}
-    \item \uri{agent://acme.corp/workflow/approval/invoice/rule\_fsm\_01h5fskfsk4fpeqwnsyz5hj55t}
-    \item \uri{agent://legal.co/review/contract/human\_async\_01h455vb4pex5vsknk084sn02q}
+    \item \uri{agent://anthropic.com/assistant/chat/llm_chat_01h455vb4pex5vsknk084sn02q}
+    \item \uri{agent://acme.corp/workflow/approval/invoice/rule_fsm_01h5fskfsk4fpeqwnsyz5hj55t}
+    \item \uri{agent://legal.co/review/contract/human_async_01h455vb4pex5vsknk084sn02q}
 \end{itemize}
 
 Each URI identifies an agent independently of where it runs.
@@ -590,9 +597,10 @@ Prior approaches to agent identity and discovery each solve part of the problem 
 \begin{table}[h]
 \caption{Comparison of agent identity approaches}
 \label{tab:comparison}
+\small
 \begin{tabular}{lcccc}
 \toprule
-\textbf{Approach} & \textbf{Topology} & \textbf{Discovery} & \textbf{Cross-Org} & \textbf{Incremental} \\
+\textbf{Approach} & \textbf{Topo.} & \textbf{Disc.} & \textbf{Cross-Org} & \textbf{Increm.} \\
 \midrule
 FIPA AMS/DF & \checkmark & \checkmark & \texttimes & \texttimes \\
 DIDs & \checkmark & \texttimes & \checkmark & Partial \\
