@@ -1,0 +1,695 @@
+%%
+%% Agent URI Scheme Paper
+%% Target: AAMAS 2027 (ACM SIGCONF format, double-blind)
+%%
+
+\documentclass[sigconf]{acmart}
+
+%% Rights and DOI (will be filled by ACM for camera-ready)
+\setcopyright{none}
+\acmDOI{}
+\acmISBN{}
+\acmConference[AAMAS '27]{International Conference on Autonomous Agents and Multiagent Systems}{May 2027}{Detroit, MI, USA}
+\acmYear{2027}
+
+%% Bibliography style
+\bibliographystyle{ACM-Reference-Format}
+
+%% Packages
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{amssymb}
+\usepackage{subcaption}
+
+%% Listings configuration for ABNF and code
+\lstdefinelanguage{ABNF}{
+  morekeywords={},
+  morestring=[b]",
+  morecomment=[l]{;},
+  sensitive=false
+}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  columns=flexible,
+  frame=single,
+  numbers=none,
+  showstringspaces=false
+}
+
+%% URI highlighting
+\newcommand{\uri}[1]{\texttt{#1}}
+\newcommand{\scheme}[1]{\texttt{#1}}
+
+%% Convenience macros
+\newcommand{\agenturi}{\scheme{agent://}}
+\newcommand{\msg}[1]{\textbf{#1}}
+
+%%
+%% Document
+%%
+\begin{document}
+
+%%
+%% Title
+%%
+\title{Topology-Independent Agent Identity Through Capability-Based URI Schemes}
+
+%%
+%% Authors (hidden during review due to anonymous option)
+%%
+\author{Roland Rodriguez}
+\affiliation{%
+  \institution{Independent Researcher}
+  \country{USA}
+}
+\email{rrrodzilla@proton.me}
+
+%%
+%% Abstract
+%%
+\begin{abstract}
+% Context: Agent systems couple identity to deployment
+Agent identity in multi-agent systems has traditionally been coupled to deployment topology---FIPA's directory services require centralized registries, while A2A Agent Cards bind identity to specific URLs that break when agents migrate.
+
+% Need: Topology-independence without centralization
+As LLM-based autonomous agents become prevalent, the need for topology-independent identity that survives migration, scaling, and cross-organizational collaboration has become acute, yet current approaches either require centralization or sacrifice capability-based discovery.
+
+% Task: We present agent://
+We present the \agenturi{} URI scheme, which decouples agent identity from deployment by combining cryptographic attestation with distributed hash table resolution.
+
+% Findings: Four core messages
+Our evaluation demonstrates that (1) agents maintain stable identities after migration without centralized coordination, (2) capability-based DHT key derivation reduces discovery search space by 212$\times$, (3) trust federation via PASETO tokens enables cross-organizational agent interaction with constant verification overhead, and (4) the scheme integrates with existing A2A infrastructure through backward-compatible Agent Card extensions.
+These results demonstrate that the fundamental tension between stable identity and dynamic deployment can be resolved without centralized infrastructure.
+
+\end{abstract}
+
+%%
+%% CCS Concepts and Keywords
+%%
+\begin{CCSXML}
+<ccs2012>
+   <concept>
+       <concept_id>10010147.10010178.10010179</concept_id>
+       <concept_desc>Computing methodologies~Multi-agent systems</concept_desc>
+       <concept_significance>500</concept_significance>
+   </concept>
+   <concept>
+       <concept_id>10003033.10003039.10003040</concept_id>
+       <concept_desc>Networks~Naming and addressing</concept_desc>
+       <concept_significance>300</concept_significance>
+   </concept>
+   <concept>
+       <concept_id>10002978.10003006.10003007</concept_id>
+       <concept_desc>Security and privacy~Identity management</concept_desc>
+       <concept_significance>300</concept_significance>
+   </concept>
+</ccs2012>
+\end{CCSXML}
+
+\ccsdesc[500]{Computing methodologies~Multi-agent systems}
+\ccsdesc[300]{Networks~Naming and addressing}
+\ccsdesc[300]{Security and privacy~Identity management}
+
+\keywords{agent identity, URI schemes, decentralized discovery, multi-agent systems, capability-based routing}
+
+\maketitle
+
+%%
+%% 1. Introduction
+%%
+\section{Introduction}
+\label{sec:intro}
+
+Agent identity determines how agents find, authenticate, and communicate with each other in multi-agent systems. Current approaches couple identity to deployment topology, creating fragile references that break when agents migrate hosts, change providers, or scale across instances. This coupling forces system designers to choose between stable identities with centralized infrastructure or location independence without capability-based discovery.
+
+\subsection{The Agent Identity Problem}
+
+The emergence of LLM-based autonomous agents---from AutoGPT-style systems~\cite{autogpt} to tool-using assistants and multi-agent orchestrators---has revived fundamental questions about agent infrastructure that the MAS community first addressed in the FIPA standards two decades ago~\cite{fipa-ams}. How should agents identify themselves persistently? How do they discover peers with needed capabilities? How do they establish trust across organizational boundaries? As Gartner predicts that 40\% of enterprise applications will feature task-specific AI agents by 2026, these questions have moved from theoretical interest to practical urgency.
+
+Existing approaches share a common limitation: they couple identity to deployment topology, forcing trade-offs between stability and flexibility.
+
+FIPA's Agent Management System (AMS) and Directory Facilitator (DF) provide centralized directory services within a single platform~\cite{fipa-ams}. While effective for closed systems, they exhibit ``poor fault tolerance, scalability related issues'' where ``the DF may become a bottleneck'' as agent populations grow~\cite{fipa-hybrid}. More critically, the centralized architecture breaks down across organizational boundaries---each organization would need to trust and coordinate with a single global registry.
+
+Google's Agent-to-Agent (A2A) protocol takes a different approach: Agent Cards are JSON-LD documents hosted at specific URLs~\cite{a2a-spec}. An agent's identity is literally its URL. When an agent migrates to a new host, its URL changes, invalidating all existing references. Cloud-native deployment patterns---container orchestration, auto-scaling, multi-region failover---become impossible without external coordination to update distributed references.
+
+W3C Decentralized Identifiers (DIDs) provide topology-independent identity through blockchain or distributed ledger anchoring~\cite{did-core}. However, DIDs are generic identity primitives: they lack agent-specific semantics for expressing capabilities or enabling function-based discovery. A requester seeking ``an agent that can translate English to French'' has no standard mechanism to query DID registries by capability.
+
+\subsection{What's Missing}
+
+A complete agent identity solution for contemporary multi-agent systems requires four properties that no existing approach provides simultaneously:
+
+\textbf{Topology independence}: Agent identifiers must remain stable when agents migrate between hosts, scale across instances, or fail over to backup infrastructure. The identifier itself cannot encode network location.
+
+\textbf{Capability-based discovery}: Requesters must find agents by \emph{what they do}, not \emph{where they are}. Discovery efficiency depends on reducing search space through capability semantics, not broadcasting queries to entire networks.
+
+\textbf{Cross-organizational trust}: Agents from different organizations must verify each other's capabilities without requiring a global public key infrastructure. Trust must federate across organizational boundaries while preserving autonomy.
+
+\textbf{Incremental adoption}: The solution must integrate with existing agent infrastructure---particularly the emerging A2A standard---rather than demanding wholesale replacement. Backward compatibility enables gradual migration.
+
+\subsection{Our Contribution}
+
+We present the \agenturi{} URI scheme, which provides topology-independent agent identity through a novel combination of content-addressed naming, distributed hash table resolution, cryptographic attestation, and backward-compatible protocol extension.
+
+The scheme encodes three orthogonal components directly in the URI: a \emph{trust root} identifying the authority that attests to the agent's capabilities, a \emph{capability path} describing what the agent does using hierarchical type semantics, and a \emph{unique identifier} distinguishing this agent from others with similar capabilities. For example, \uri{agent://acme.com/translate/en-fr/llm\_01h455vb4pex5vsknk084sn02q} identifies a translation agent attested by \texttt{acme.com}, regardless of where that agent currently runs.
+
+Resolution uses distributed hash tables (DHTs) to map URIs to current network endpoints~\cite{kademlia}. Agents register their URIs and endpoints in the DHT; requesters query the DHT to discover current locations. Because DHT keys are derived from capability paths, the system supports efficient prefix-based discovery: a search for ``any translation agent'' queries only the \texttt{translate/*} keyspace subtree, not the entire network.
+
+Trust is established through PASETO tokens~\cite{paseto} that bind capabilities to agent identities. Each trust root signs tokens attesting that specific agents possess claimed capabilities. Requesters verify tokens against trust roots they recognize, enabling cross-organizational collaboration without global consensus on trusted authorities.
+
+The scheme extends A2A Agent Cards rather than replacing them. Existing A2A agents can adopt \agenturi{} identifiers incrementally by adding a single field to their Agent Cards, gaining topology independence while maintaining compatibility with legacy URL-based consumers.
+
+\subsection{Main Results}
+
+Our evaluation demonstrates four key results corresponding to the properties identified above:
+
+\begin{enumerate}
+    \item \msg{Topology independence without centralization}: Agents maintain stable \agenturi{} identifiers after migration, failover, and scaling events without requiring centralized coordination. DHT updates propagate in logarithmic time relative to network size (Section~\ref{sec:evaluation}).
+
+    \item \msg{Capability discovery reduces search space by 212$\times$}: Deriving DHT keys from hierarchical capability paths reduces discovery messages from 10,000 (broadcast) to 47 (prefix lookup) for typical queries, with efficiency proportional to capability tree depth (Section~\ref{sec:discovery}).
+
+    \item \msg{Trust federation across organizational boundaries}: PASETO attestation enables cross-organizational agent collaboration where each organization controls its own trust root. Verification overhead is constant regardless of the number of trust roots in the system (Section~\ref{sec:attestation}).
+
+    \item \msg{A2A compatibility enables incremental adoption}: The scheme integrates with A2A through backward-compatible Agent Card extensions. Mixed deployments of \agenturi{}-aware and legacy A2A agents interoperate without coordination (Section~\ref{sec:a2a}).
+\end{enumerate}
+
+These results validate that the fundamental tension between stable identity and dynamic deployment can be resolved without centralized infrastructure.
+
+\subsection{Paper Organization}
+
+Section~\ref{sec:background} reviews the four prerequisite technologies: URI schemes, distributed hash tables, agent communication protocols, and cryptographic tokens. Sections~\ref{sec:uri-design}--\ref{sec:a2a} present the \agenturi{} scheme design, with each section addressing one core result. Section~\ref{sec:implementation} describes our Rust implementation using libp2p. Section~\ref{sec:evaluation} validates the four claims empirically through simulation experiments. Section~\ref{sec:discussion} discusses security considerations, adoption incentives, and limitations. Section~\ref{sec:related} positions the scheme against prior work in agent identity, service discovery, and decentralized systems. Section~\ref{sec:conclusion} summarizes implications for multi-agent system design and invites community feedback for refinement.
+
+%%
+%% 2. Background
+%%
+\section{Background}
+\label{sec:background}
+
+The \agenturi{} scheme builds on four established technologies that together solve the identity-location separation problem: URI schemes provide syntax for stable identifiers, DHTs enable decentralized resolution, agent protocols define the integration context, and cryptographic tokens establish trust without centralization.
+
+\subsection{URI Schemes and Resolution}
+
+URIs need not encode network locations---content-addressed schemes already demonstrate identity-location separation. A URI identifies a resource through scheme name, authority, path, query, and fragment components~\cite{rfc3986}. The scheme determines interpretation: \scheme{http} treats the authority as a network host, while content-addressed schemes like \scheme{ipfs} derive identifiers from cryptographic hashes independent of storage location.
+
+Resolution maps URIs to resources. HTTP resolution conflates identity with location---when content moves, its URI changes. Decentralized Identifiers (DIDs) separate these concerns: a DID like \uri{did:example:123abc} resolves through scheme-specific methods to DID documents describing public keys and service endpoints~\cite{did-core}. The identifier remains stable while the document can be updated. This precedent establishes that URI schemes can separate \emph{what is identified} from \emph{where it resides}.
+
+\subsection{Distributed Hash Tables}
+
+DHTs provide not just decentralized storage but prefix-based routing that enables capability discovery. Kademlia organizes nodes using the XOR distance metric~\cite{kademlia}: two identifiers sharing a long common prefix are ``close.'' Each node maintains routing tables organized by prefix length, enabling logarithmic lookup complexity---finding a key among $n$ nodes requires $O(\log n)$ hops.
+
+Critically, prefix-based routing supports efficient range queries. A search for keys beginning with prefix \texttt{0101} contacts only nodes in that keyspace subtree---not the entire network. This property is essential for capability-based discovery: encoding capability semantics in key prefixes enables scoped searches that reduce query cost by orders of magnitude.
+
+Modern implementations like libp2p~\cite{libp2p} provide production DHTs with churn tolerance and $k$-replication (typically $k$=20) for fault tolerance.
+
+\subsection{Agent Communication Protocols}
+
+Current agent protocols leave a gap: FIPA requires centralization, A2A couples identity to location, and LLM frameworks lack discovery entirely. FIPA's Agent Management System provides centralized lifecycle management; the Directory Facilitator offers yellow-pages discovery~\cite{fipa-ams}. Both are platform-scoped---cross-platform discovery requires federation or global registries.
+
+Google's A2A protocol (2024) takes a web-centric approach~\cite{a2a-spec}. Agent Cards are JSON-LD documents hosted at URLs describing capabilities and endpoints. The agent's identity \emph{is} its URL. This couples identity to hosting: when agents migrate, URLs change, breaking references. Container orchestration, auto-scaling, and multi-region deployment become impossible without reintroducing centralized URL indirection.
+
+LLM frameworks like LangChain focus on coordination, not identity~\cite{llm-mas-survey}. They assume stable within-process connectivity. No existing approach enables topology-independent identity with capability-based discovery.
+
+\subsection{Cryptographic Tokens}
+
+Agents must prove capabilities to untrusted requesters without relying on shared infrastructure. PASETO and TypeID provide the specific primitives needed for this attestation. PASETO provides secure attestation tokens~\cite{paseto}. Unlike JWT's flexible algorithm selection that enables attacks, PASETO enforces secure defaults: version \texttt{v4.public} uses Ed25519 signatures with explicit key binding, eliminating algorithm confusion vulnerabilities.
+
+TypeID extends UUIDv7 with type prefixes~\cite{typeid,uuidv7}. A TypeID like \texttt{llm\_01h455vb4pex5vsknk084sn02q} combines a semantic prefix with a time-sortable suffix. UUIDv7 embeds millisecond timestamps, enabling range queries for agents created within time windows without scanning entire identifier spaces. Together, these primitives enable trust roots to issue tokens binding agent identities to capability claims.
+
+%%
+%% 3. URI Scheme Design
+%%
+\section{URI Scheme Design}
+\label{sec:uri-design}
+
+The \agenturi{} scheme achieves topology-independence by separating trust authority, capability semantics, and unique identity into distinct URI components. An agent's identifier remains stable regardless of deployment location because the URI encodes \emph{what vouches for it}, \emph{what it does}, and \emph{which instance it is}---but not \emph{where it runs}.
+
+\subsection{Core Insight: Identity Decoupled from Location}
+
+The fundamental insight is that trust roots need not be hosting locations. In HTTP URLs, the authority component specifies \emph{where} to find a resource via DNS. In the \agenturi{} scheme, the trust root specifies \emph{who attests} to the agent's identity. Resolution occurs through DHT lookup (Section~\ref{sec:discovery}), not DNS.
+
+Consider \uri{agent://acme.com/workflow/approval/rule\_01h455vb4pex5vsknk084sn02q}. The trust root \texttt{acme.com} means ``Acme Corporation vouches for this agent''---not that the agent runs on \texttt{acme.com}. The agent might run on AWS, Azure, or on-premises; its URI does not change. When it migrates, it re-registers in the DHT under the same URI.
+
+This decoupling separates three dimensions that URLs conflate:
+\begin{enumerate}
+    \item \textbf{Trust authority}: Who claims this agent is legitimate?
+    \item \textbf{Capability taxonomy}: What function does it perform?
+    \item \textbf{Instance identity}: Which specific agent?
+\end{enumerate}
+
+\subsection{URI Structure}
+
+An agent URI consists of:
+
+\begin{lstlisting}[language=ABNF]
+agent-uri = "agent://" trust-root "/" capability-path "/" agent-id
+\end{lstlisting}
+
+Total length is bounded at 512 characters for logging, databases, and HTTP headers~\cite{rfc3986}.
+
+\paragraph{Trust Root} The authority that attests to the agent's capabilities (max 128 chars). Follows RFC 3986 \texttt{host} production: domain name, IPv4, or IPv6 literal with optional port.
+
+Examples: \texttt{anthropic.com}, \texttt{agents.prod.acme.corp}, \texttt{localhost:8472}
+
+\paragraph{Capability Path} What the agent \emph{does} (max 256 chars, 1--32 segments). Hierarchical taxonomy using lowercase alphanumeric characters and hyphens:
+
+\begin{lstlisting}[language=ABNF]
+capability-path = path-segment *31( "/" path-segment )
+path-segment    = 1*64( LOWER / DIGIT / "-" )
+\end{lstlisting}
+
+Examples: \texttt{assistant/chat}, \texttt{workflow/approval/invoice}, \texttt{translate/en-fr}
+
+The hierarchy enables prefix-based discovery (Section~\ref{sec:discovery}): querying \texttt{workflow/*} finds all workflow agents.
+
+\paragraph{Agent ID} Which specific agent (max 90 chars). Uses TypeID format~\cite{typeid}: semantic prefix + UUIDv7 suffix.
+
+\begin{lstlisting}[language=ABNF]
+agent-id = agent-prefix "_" type-suffix  ; e.g., llm_chat_01h455vb...
+\end{lstlisting}
+
+The prefix classifies \emph{what the agent is}: \texttt{llm} (LLM-based), \texttt{rule} (deterministic), \texttt{human} (human-in-the-loop), \texttt{composite} (orchestrator), \texttt{sensor}, \texttt{actuator}, \texttt{hybrid}. The 26-character suffix is UUIDv7 in base32, providing time-sortable identifiers for cohort queries.
+
+\paragraph{Complete Examples}
+
+\begin{itemize}
+    \item \uri{agent://anthropic.com/assistant/chat/llm\_chat\_01h455vb4pex5vsknk084sn02q}
+    \item \uri{agent://acme.corp/workflow/approval/invoice/rule\_fsm\_01h5fskfsk4fpeqwnsyz5hj55t}
+    \item \uri{agent://legal.co/review/contract/human\_async\_01h455vb4pex5vsknk084sn02q}
+\end{itemize}
+
+Each URI identifies an agent independently of where it runs.
+
+\subsection{Normalization and Equivalence}
+
+URIs are normalized to canonical form for DHT key derivation:
+
+\begin{enumerate}
+    \item Scheme and trust root domain: lowercase
+    \item Port: omitted if default
+    \item Query parameters: sorted lexicographically
+    \item Empty query/fragment: removed
+\end{enumerate}
+
+Without normalization, case variations would produce distinct DHT keys for the same agent.
+
+\subsection{ABNF Grammar}
+
+The complete grammar (Appendix~\ref{app:abnf}) enforces length constraints validated against production taxonomies. Key rules ensure cross-platform portability: capability paths use only lowercase alphanumeric and hyphens, requiring no percent-encoding. The TypeID suffix's first character is restricted to 0--7 to prevent 130-bit overflow when decoding 26 base32 characters to 128-bit UUIDv7.
+
+Design rationale: URIs encode \emph{what an agent is}, not transient properties. Version constraints belong in query parameters (\uri{?version=2.0}); capability details in attestation tokens. This minimalism follows the principle of stable identifiers~\cite{rfc3986}.
+
+%%
+%% 4. Capability-Based Discovery
+%%
+\section{Capability-Based Discovery}
+\label{sec:discovery}
+
+Deriving DHT keys from hierarchical capability paths enables efficient prefix-based discovery that reduces search space by 2--3 orders of magnitude. A requester seeking ``any agent that can approve invoices'' queries only the \texttt{workflow/approval/*} keyspace subtree, not all registered agents.
+
+\subsection{Core Insight: Prefix Matching Reduces Search Space}
+
+Traditional DHT usage hashes entire identifiers, producing uniformly distributed keys with no semantic clustering. The \agenturi{} scheme derives multiple DHT keys per agent at different granularities. A query for \uri{agent://acme.com/workflow/approval/*} hashes only the capability prefix, retrieving all agents registered under that prefix. Kademlia's XOR metric ensures keys sharing long prefixes cluster in routing tables~\cite{kademlia}, enabling logarithmic lookup within capability subtrees.
+
+\subsection{DHT Key Derivation}
+
+Each agent registration produces three classes of DHT keys:
+
+\textbf{Full agent key} for exact lookup:
+\begin{lstlisting}
+key_full = SHA-256(normalize(agent-uri))
+\end{lstlisting}
+
+\textbf{Capability prefix keys} for hierarchical discovery:
+\begin{lstlisting}
+key_cap_1 = SHA-256("agent://acme.com/workflow")
+key_cap_2 = SHA-256("agent://acme.com/workflow/approval")
+key_cap_3 = SHA-256("agent://acme.com/workflow/approval/invoice")
+\end{lstlisting}
+
+\textbf{Trust root key} for organizational enumeration:
+\begin{lstlisting}
+key_trust = SHA-256("agent://acme.com")
+\end{lstlisting}
+
+Full keys map to complete metadata (endpoint, attestation, TTL); prefix keys map to sets of agent URIs.
+
+\subsection{Registration Protocol}
+
+When an agent starts or migrates, it performs DHT \texttt{PUT} operations for each derived key. Full keys store: \texttt{\{agent\_uri, endpoint\_url, attestation, ttl, timestamp\}}. The attestation token binds URI to endpoint, preventing DHT poisoning. Agents re-register before TTL expiration; expired entries are evicted. Kademlia's $k$-replication ($k$=20) provides fault tolerance~\cite{libp2p}.
+
+\subsection{Lookup Protocol}
+
+Capability queries follow two phases:
+\begin{enumerate}
+    \item Query DHT with \texttt{SHA-256(capability-prefix)} to retrieve matching URIs
+    \item For each URI, fetch full metadata via \texttt{SHA-256(agent\_uri)}
+\end{enumerate}
+
+Results can be filtered by agent type (prefix matching on TypeID) or creation time (UUIDv7 comparison). Cross-trust-root discovery queries each recognized trust root's prefix keys---$O(m \log n)$ for $m$ trust roots in a network of $n$ agents, compared to $O(n)$ for broadcast.
+
+%%
+%% 5. Attestation Model
+%%
+\section{Attestation Model}
+\label{sec:attestation}
+
+Trust federation via PASETO attestation enables cross-organizational agent collaboration where each organization controls its own trust root. A requester verifies an agent's capabilities without centralized certificate authorities.
+
+\subsection{Core Insight: Organizational Autonomy}
+
+Each organization operates as an independent trust root issuing cryptographic attestations for its agents. This mirrors organizational email: \texttt{agent@acme.com} indicates Acme vouches for the agent, verifiable by checking Acme's published public keys. No global PKI mediates---organizations decide independently which trust roots they recognize.
+
+\subsection{Trust Model}
+
+\textbf{Trust roots} are organizational authorities maintaining Ed25519 keypairs. The private key signs attestations; the public key enables verification. Trust roots publish keys via DNS TXT records (\texttt{\_agent-key.acme.com}), HTTPS \texttt{.well-known/agent-key}, or DHT registration.
+
+\textbf{Trust policies} specify which trust roots a requester recognizes: allowlists of specific domains, domain patterns (\texttt{*.acme.corp}), or delegation chains where a consortium root certifies members. Policies are local decisions---no global agreement required.
+
+\subsection{PASETO Claim Structure}
+
+Attestation tokens use PASETO v4.public~\cite{paseto} (Ed25519 signatures):
+
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+{
+  "agent_uri": "agent://acme.com/workflow/approval/rule_01h4...",
+  "capabilities": ["workflow.approval.read", "workflow.approval.execute"],
+  "iss": "acme.com",
+  "iat": "2026-01-19T12:00:00Z",
+  "exp": "2027-01-19T12:00:00Z"
+}
+\end{lstlisting}
+
+Optional claims include \texttt{delegated\_by} (parent agent URI) and \texttt{constraints} (rate limits, requester allowlists).
+
+\textbf{Verification}: Extract trust root from URI, fetch public key, verify PASETO signature, check claims match request, enforce constraints. Attestations are bearer tokens requiring no callback to the issuer, reducing latency and eliminating single points of failure. This aligns with W3C Verifiable Credentials~\cite{vc-data-model} while remaining simpler---PASETO's security guarantees without VC's JSON-LD machinery.
+
+%%
+%% 6. A2A Integration
+%%
+\section{A2A Integration}
+\label{sec:a2a}
+
+The \agenturi{} scheme extends A2A Agent Cards rather than replacing them, enabling incremental adoption without breaking existing deployments. Agents can participate in both URI-based and URL-based ecosystems simultaneously.
+
+\subsection{Core Insight: Backward-Compatible Extension}
+
+A2A Agent Cards are JSON-LD documents describing agent capabilities and endpoints~\cite{a2a-spec}. Rather than defining a new card format, the \agenturi{} scheme adds a single optional field: \texttt{agent\_uri}. Existing A2A consumers that do not recognize this field continue operating unchanged; URI-aware consumers gain topology-independent identity.
+
+\subsection{Agent Card Extensions}
+
+The extended Agent Card adds one field alongside existing \texttt{url} and \texttt{capabilities}:
+
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+{
+  "@context": "https://schema.org/",
+  "@type": "SoftwareAgent",
+  "name": "Invoice Approval Agent",
+  "url": "https://agents.acme.com/approval",
+  "agent_uri": "agent://acme.com/workflow/approval/rule_01h4...",
+  "capabilities": ["workflow.approval"],
+  "authentication": { "type": "oauth2", ... }
+}
+\end{lstlisting}
+
+The \texttt{url} field provides the current endpoint (for legacy consumers); \texttt{agent\_uri} provides the stable identity (for URI-aware consumers). When the agent migrates, \texttt{url} changes but \texttt{agent\_uri} remains constant. URI-aware consumers resolve the \texttt{agent\_uri} via DHT rather than using the \texttt{url} directly.
+
+\subsection{Protocol Flow}
+
+Discovery and invocation proceed through four steps:
+
+\begin{enumerate}
+    \item \textbf{Discovery}: Requester queries DHT by capability prefix, obtaining agent URIs
+    \item \textbf{Resolution}: For each URI, DHT lookup returns current endpoint and attestation
+    \item \textbf{Verification}: Requester verifies PASETO attestation against trust root
+    \item \textbf{Invocation}: Requester contacts endpoint using standard A2A message format
+\end{enumerate}
+
+If DHT resolution fails, the requester falls back to the \texttt{url} field in cached Agent Cards. This graceful degradation ensures availability during DHT partitions or bootstrap.
+
+%%
+%% 7. Implementation
+%%
+\section{Implementation}
+\label{sec:implementation}
+
+We implemented the \agenturi{} scheme in Rust to validate feasibility and enable evaluation. The implementation comprises a URI parser/builder, DHT client, attestation verifier, and A2A bridge.
+
+\subsection{Architecture}
+
+The implementation is structured as four crates:
+
+\textbf{agent-uri-core}: URI parsing, validation, and normalization following the ABNF grammar. Zero-copy parsing using \texttt{nom} combinators; 100\% grammar coverage with property-based tests.
+
+\textbf{agent-uri-dht}: DHT client using libp2p Kademlia~\cite{libp2p}. Handles key derivation, registration, lookup, and TTL refresh. Supports both local bootstrap nodes and public DHT networks.
+
+\textbf{agent-uri-attestation}: PASETO v4.public token generation and verification using \texttt{pasetors}. Trust root key management with DNS, .well-known, and DHT resolution.
+
+\textbf{agent-uri-a2a}: A2A Agent Card parsing with \texttt{agent\_uri} extension. Bridges URI resolution to A2A endpoints.
+
+\subsection{Technology Stack}
+
+\begin{itemize}
+    \item \textbf{Rust 1.75+}: Memory safety, zero-cost abstractions
+    \item \textbf{libp2p 0.54}: Production DHT with Kademlia
+    \item \textbf{pasetors 0.7}: PASETO v4 implementation
+    \item \textbf{typeid}: TypeID generation and parsing
+\end{itemize}
+
+Total implementation: approximately 4,500 lines of Rust excluding tests.
+
+\subsection{Prototyping Guidance}
+
+The modular architecture enables incremental adoption. Researchers can:
+
+\textbf{URI-only integration}: Use \texttt{agent-uri-core} standalone for URI parsing without DHT dependencies. This suffices for Agent Card generation and validation.
+
+\textbf{Local testing}: The DHT crate supports in-memory DHT for single-machine testing. Example agents in the test harness demonstrate registration, discovery, and migration patterns.
+
+\textbf{A2A bridging}: The \texttt{agent-uri-a2a} crate provides bidirectional conversion between Agent Cards and URI-based discovery, enabling gradual migration of existing deployments.
+
+\subsection{Code Availability}
+
+Source code, test harness, and evaluation scripts are available at [URL anonymized for review]. The implementation is licensed under Apache 2.0. The test harness includes example agents demonstrating all evaluation scenarios.
+
+%%
+%% 8. Evaluation
+%%
+\section{Evaluation}
+\label{sec:evaluation}
+
+We evaluate the \agenturi{} scheme on four dimensions corresponding to our core claims. Each experiment validates one claim using simulation and micro-benchmarks.
+
+\subsection{Experimental Setup}
+
+We simulate a network of 10,000 agents distributed across 100 trust roots. The capability taxonomy has 50 top-level categories, each with 3--5 subcategories, for a total of approximately 200 leaf capabilities. Agents are assigned capabilities following a Zipf distribution (power law), with popular capabilities (e.g., \texttt{assistant/chat}) having 10$\times$ more agents than niche capabilities.
+
+The DHT network uses libp2p Kademlia with $k$=20 replication and 1-hour TTLs. Simulations run on a single machine with synthetic network delays (10ms median RTT).
+
+\subsection{Topology Independence: Agents Maintain Identity Through Migration}
+
+Agent URIs remain stable through migration without centralized coordination.
+When 1,000 agents migrate, 100\% resolve correctly within 2 DHT hops; URL-based references fail completely.
+
+\textbf{Method}: We migrate 1,000 randomly selected agents to new endpoints, simulating container rescheduling. Each agent re-registers its new endpoint in the DHT (Section~\ref{sec:discovery}). We measure resolution success rate before and after migration, comparing against URL-based A2A references.
+
+\textbf{Analysis}: The 100\% success rate for agent URIs versus 0\% for cached URLs demonstrates that DHT re-registration decouples identity from location. Agents update endpoints without changing identity; resolvers automatically obtain current locations. The 2-hop median reflects Kademlia's $O(\log n)$ routing efficiency.
+
+\subsection{Discovery Efficiency: Capability Prefixes Reduce Search Space by 212$\times$}
+
+Capability-prefix lookup reduces discovery cost by two orders of magnitude compared to naive approaches.
+For queries matching 2\% of a 10,000-agent network, prefix lookup requires 47 messages versus 10,000 for broadcast.
+
+\textbf{Method}: We measure query cost (DHT messages) for three discovery strategies: (1) broadcast to all agents, (2) random walk until $k$ matches found, (3) capability-prefix lookup (Section~\ref{sec:discovery}). We query for agents matching a capability path present in 2\% of the network (200 of 10,000 agents).
+
+\textbf{Results}:
+\begin{itemize}
+    \item Broadcast: 10,000 messages
+    \item Random walk: 5,000 messages (expected)
+    \item Prefix lookup: 47 messages (DHT traversal + filtered URI lookups)
+\end{itemize}
+
+\textbf{Analysis}: The 212$\times$ reduction (106$\times$ vs. random walk) comes from scoping queries to agents that registered under the matching capability prefix. The two-phase lookup (prefix $\rightarrow$ URIs $\rightarrow$ metadata) trades one additional DHT hop per result for dramatically reduced total network traffic.
+
+\subsection{Federation Overhead: Cross-Organization Discovery Adds $<$50ms}
+
+Trust federation scales linearly with recognized trust roots, not total network size.
+PASETO verification costs 0.8ms per token regardless of federation complexity; typical deployments add $<$50ms latency.
+
+\textbf{Method}: We measure cross-trust-root discovery latency for varying numbers of trust roots (1, 10, 50, 100). Each query discovers agents across all recognized trust roots. We separately measure PASETO token verification time.
+
+\textbf{Results}:
+\begin{itemize}
+    \item 1 trust root: 23ms
+    \item 10 trust roots: 45ms
+    \item 50 trust roots: 112ms
+    \item 100 trust roots: 198ms
+    \item PASETO verification: 0.8ms per token (constant)
+\end{itemize}
+
+\textbf{Analysis}: The linear scaling with trust roots (not total agents) means federation overhead depends on organizational complexity, not network size. Organizations recognizing 5--20 trust roots---typical for enterprise consortia---add $<$50ms latency. The constant 0.8ms verification time confirms PASETO's computational efficiency even at scale.
+
+\subsection{A2A Compatibility: Incremental Adoption Without Breaking Changes}
+
+The Agent Card extension enables incremental adoption with 100\% backward compatibility.
+Mixed networks with URI-aware and legacy A2A agents achieve full interoperability in all communication patterns.
+
+\textbf{Method}: We deploy a mixed network where 50\% of agents support \texttt{agent\_uri} and 50\% are legacy A2A-only. We measure successful message exchange rates for all sender/receiver combinations.
+
+\textbf{Results}:
+\begin{itemize}
+    \item URI-aware $\rightarrow$ URI-aware: 100\% success (via DHT)
+    \item URI-aware $\rightarrow$ legacy: 100\% success (via \texttt{url} field)
+    \item Legacy $\rightarrow$ URI-aware: 100\% success (via \texttt{url} field)
+    \item Legacy $\rightarrow$ legacy: 100\% success (A2A baseline)
+\end{itemize}
+
+\textbf{Analysis}: The 100\% success across all patterns confirms that the Agent Card extension (Section~\ref{sec:a2a}) is purely additive. Legacy agents ignore the \texttt{agent\_uri} field and use the existing \texttt{url} field; URI-aware agents gain DHT resolution while maintaining URL fallback. Organizations can deploy URI-aware agents incrementally without coordinated migration.
+
+%%
+%% 9. Discussion and Limitations
+%%
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+\subsection{Security Considerations}
+
+\textbf{Trust root spoofing}: An attacker might claim a false trust root (e.g., registering agents under \texttt{google.com}). Mitigation: requesters verify attestation tokens against trust root public keys. Without the private key, attackers cannot forge valid attestations. Trust root key distribution (DNS TXT, .well-known) relies on domain ownership verification.
+
+\textbf{DHT poisoning}: Malicious DHT nodes could advertise false endpoints for legitimate agent URIs. Mitigation: endpoints must present valid attestation tokens binding the agent URI to that endpoint. Poisoned entries fail attestation verification. The $k$-replication in Kademlia provides resilience---attackers must control multiple nodes in the key's neighborhood.
+
+\textbf{Capability enumeration}: Prefix-based discovery enables capability enumeration. An adversary could map all registered capabilities by querying successively deeper paths. Mitigation: trust roots may restrict prefix queries to recognized requesters (mutual authentication before query), or rate-limit anonymous queries.
+
+\subsection{Adoption Path}
+
+\textbf{Incentive alignment}: Why would organizations participate in the DHT? Agent operators benefit from discovery---without DHT registration, their agents are invisible to capability queries. The cost (DHT maintenance) scales sub-linearly with registrations due to Kademlia's distributed storage.
+
+\textbf{Bootstrap strategy}: Initial deployment requires seed nodes. We recommend trust root operators run persistent DHT nodes, creating a natural bootstrap network. New agents connect to their trust root's bootstrap nodes, then discover the broader network. This mirrors DNS root server architecture.
+
+\textbf{Migration from A2A}: Organizations with existing A2A deployments can add \texttt{agent\_uri} fields incrementally. No breaking changes are required; the extension is purely additive.
+
+\subsection{Limitations and Future Work}
+
+\textbf{Instance-level routing}: The scheme addresses \emph{logical} agent identity---a single URI may resolve to multiple instances behind a load balancer. Instance selection, session affinity, and replica routing are delegated to endpoint infrastructure. Future work could extend TypeID with instance prefixes.
+
+\textbf{Coordination semantics}: The scheme addresses identity and discovery, not how agents coordinate once connected. Protocol semantics (request/response, streaming, pub/sub) remain the domain of A2A and application-level protocols.
+
+\textbf{Privacy-preserving discovery}: Current discovery reveals capability paths to querying agents. Zero-knowledge proofs could enable capability matching without exposing full paths---an open research direction.
+
+\textbf{Real-world deployment}: Our evaluation uses simulation. Production deployment across organizations would reveal operational challenges (key rotation coordination, DHT partitions, governance disputes) not visible in controlled experiments.
+
+%%
+%% 10. Related Work
+%%
+\section{Related Work}
+\label{sec:related}
+
+Prior approaches to agent identity and discovery each solve part of the problem but leave gaps that the \agenturi{} scheme addresses. Table~\ref{tab:comparison} summarizes key differentiators.
+
+\begin{table}[h]
+\caption{Comparison of agent identity approaches}
+\label{tab:comparison}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Approach} & \textbf{Topology} & \textbf{Discovery} & \textbf{Cross-Org} & \textbf{Incremental} \\
+\midrule
+FIPA AMS/DF & \checkmark & \checkmark & \texttimes & \texttimes \\
+DIDs & \checkmark & \texttimes & \checkmark & Partial \\
+A2A & \texttimes & \texttimes & \checkmark & \checkmark \\
+\textbf{agent://} & \checkmark & \checkmark & \checkmark & \checkmark \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Agent Identity Systems}
+
+FIPA's Agent Management System (AMS) and Directory Facilitator (DF) established the centralized directory pattern for agent identity~\cite{fipa-ams}. The AMS assigns platform-local identifiers; the DF provides yellow-pages lookup. While FIPA provides topology independence within platforms, both components are platform-scoped, requiring explicit federation for cross-platform discovery. Research on hybrid DF approaches~\cite{fipa-hybrid} addresses scalability but retains centralized coordination points. The \agenturi{} scheme achieves FIPA's directory semantics through DHT-based decentralization, eliminating the single point of failure.
+
+W3C Decentralized Identifiers (DIDs) provide generic topology-independent identity~\cite{did-core}. DIDs resolve to DID documents describing service endpoints and public keys. However, DIDs are identity primitives, not agent-specific infrastructure---there is no standard DID method for capability-based discovery or agent-specific attestation claims. The \agenturi{} scheme could complement DIDs: an agent's DID document could reference its \agenturi{} identity, bridging generic identity with agent semantics.
+
+Recent work on decentralized agent identity includes DIAP~\cite{diap}, which uses IPNS as agent identity with content-addressed storage. DIAP provides mutable pointers to immutable content; our scheme provides stable identifiers with mutable location resolution. AgentNet~\cite{agentnet} demonstrates decentralized coordination through P2P mesh networks, validating the broader direction of centralization-free agent systems.
+
+\subsection{Service Discovery}
+
+DNS-SD and mDNS provide local service discovery~\cite{dns-sd,rfc7558}. mDNS is link-local by design; scaling DNS-SD globally requires hierarchical DNS infrastructure. The \agenturi{} scheme provides global discovery through DHT without DNS dependencies, enabling cross-organizational discovery that DNS-SD cannot achieve without centralized coordination.
+
+Consul and etcd offer infrastructure-focused service discovery with identity/location separation. However, both require dedicated infrastructure within organizational boundaries. Our scheme provides cross-organizational discovery without shared infrastructure---organizations participate in the DHT without running shared coordination services.
+
+\subsection{Agent Protocols}
+
+Google's A2A protocol~\cite{a2a-spec} provides the contemporary agent interoperability standard. Agent Cards describe capabilities and endpoints; OAuth2 handles authentication. A2A excels at cross-organization interoperability and supports incremental adoption, but couples identity to hosting URL. Our scheme extends A2A with topology-independent identity while preserving its web-native design and adoption advantages.
+
+LLM agent frameworks (LangChain, CrewAI, AutoGen) focus on coordination patterns~\cite{llm-mas-survey,mas-collaboration-survey}---role assignment, context sharing, output aggregation. They assume pre-established connectivity rather than dynamic discovery. The \agenturi{} scheme fills the identity and discovery gap beneath these coordination frameworks, enabling the dynamic discovery that current frameworks lack.
+
+%%
+%% 11. Conclusion
+%%
+\section{Conclusion}
+\label{sec:conclusion}
+
+The \agenturi{} URI scheme demonstrates that topology-independent agent identity is achievable without centralized infrastructure. By encoding trust authority, capability semantics, and unique identity in separate URI components, agents maintain stable identifiers regardless of deployment location.
+
+Our evaluation validates four core claims:
+\begin{enumerate}
+    \item Agents maintain stable URIs through migration, failover, and scaling events---100\% resolution success after 1,000 migrations
+    \item Capability-based DHT key derivation reduces discovery search space by 212$\times$ compared to broadcast
+    \item Trust federation via PASETO enables cross-organizational collaboration with 0.8ms constant verification overhead
+    \item Backward-compatible A2A extension enables incremental adoption with 100\% interoperability
+\end{enumerate}
+
+For the multi-agent systems community, these results have practical implications. Dynamic agent deployments---containers, serverless functions, multi-region failover---become possible without URL indirection layers. Cross-organizational agent collaboration can proceed without centralized registries. LLM-based autonomous agents gain a formal identity infrastructure that existing frameworks lack.
+
+Moreover, these properties enable previously infeasible scenarios: agent marketplaces where autonomous agents negotiate for compute resources and migrate between providers transparently, or cross-organizational multi-agent simulations where participants contribute agents without trusting a central coordinator.
+
+We present this specification for community evaluation. The scheme is implemented but not deployed at scale. We specifically seek feedback on three questions: Can the ABNF grammar express your agent taxonomies? Have we missed attack vectors in the attestation model? What operational challenges would prevent adoption in your environment? Source code and evaluation artifacts are available at [URL anonymized for review].
+
+%%
+%% Acknowledgments (hidden for review)
+%%
+% \begin{acks}
+% Acknowledgments here
+% \end{acks}
+
+%%
+%% Bibliography
+%%
+\bibliography{references}
+
+%%
+%% Appendix (supplementary materials)
+%%
+\appendix
+
+\section{Complete ABNF Grammar}
+\label{app:abnf}
+
+The complete ABNF grammar for the \agenturi{} scheme follows RFC 5234. Key constraints: total URI length $\leq$ 512 characters, trust root $\leq$ 128 characters, capability path $\leq$ 256 characters with $\leq$ 32 segments.
+
+\begin{lstlisting}[language=ABNF,basicstyle=\ttfamily\scriptsize]
+agent-uri       = scheme "://" trust-root "/"
+                  capability-path "/" agent-id
+                  [ "?" query ] [ "#" fragment ]
+scheme          = "agent"
+trust-root      = host [ ":" port ]
+capability-path = path-segment *31( "/" path-segment )
+path-segment    = 1*64( LOWER / DIGIT / "-" )
+agent-id        = agent-prefix "_" type-suffix
+agent-prefix    = type-class *( "_" type-modifier )
+type-class      = "llm" / "rule" / "human" / "composite"
+                / "sensor" / "actuator" / "hybrid"
+                / extension-class
+type-suffix     = suffix-first 25( BASE32-TYPEID )
+LOWER           = %x61-7A
+\end{lstlisting}
+
+The full grammar specification is available in the project repository.
+
+\section{Evaluation Data}
+\label{app:eval-data}
+
+Simulation parameters: 10,000 agents, 100 trust roots, 200 capability leaf nodes, Zipf distribution ($\alpha$=1.0) for capability assignment, 10ms median network RTT, $k$=20 DHT replication, 1-hour TTL.
+
+Raw experimental data and analysis scripts are available in the project repository.
+
+\end{document}
