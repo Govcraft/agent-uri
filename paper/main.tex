@@ -140,7 +140,7 @@ Existing approaches share a common limitation: they couple identity to deploymen
 
 FIPA's Agent Management System (AMS) and Directory Facilitator (DF) provide centralized directory services within a single platform~\cite{fipa-ams}. While effective for closed systems, they exhibit ``poor fault tolerance, scalability related issues'' where ``the DF may become a bottleneck'' as agent populations grow~\cite{fipa-hybrid}. More critically, the centralized architecture breaks down across organizational boundaries---each organization would need to trust and coordinate with a single global registry.
 
-Google's Agent-to-Agent (A2A) protocol takes a different approach: Agent Cards are JSON-LD documents hosted at specific URLs~\cite{a2a-spec}. An agent's identity is literally its URL. When an agent migrates to a new host, its URL changes, invalidating all existing references. Cloud-native deployment patterns---container orchestration, auto-scaling, multi-region failover---become impossible without external coordination to update distributed references.
+The Agent-to-Agent (A2A) protocol, now a Linux Foundation project, takes a different approach: Agent Cards are JSON-LD documents hosted at specific URLs~\cite{a2a-spec}. An agent's identity is literally its URL. When an agent migrates to a new host, its URL changes, invalidating all existing references. Cloud-native deployment patterns---container orchestration, auto-scaling, multi-region failover---become impossible without external coordination to update distributed references.
 
 W3C Decentralized Identifiers (DIDs) provide topology-independent identity through blockchain or distributed ledger anchoring~\cite{did-core}. However, DIDs are generic identity primitives: they lack agent-specific semantics for expressing capabilities or enabling function-based discovery. A requester seeking ``an agent that can translate English to French'' has no standard mechanism to query DID registries by capability.
 
@@ -214,7 +214,7 @@ Modern implementations like libp2p~\cite{libp2p} provide production DHTs with ch
 
 Current agent protocols leave a gap: FIPA requires centralization, A2A couples identity to location, and LLM frameworks lack discovery entirely. FIPA's Agent Management System provides centralized lifecycle management; the Directory Facilitator offers yellow-pages discovery~\cite{fipa-ams}. Both are platform-scoped---cross-platform discovery requires federation or global registries.
 
-Google's A2A protocol (2024) takes a web-centric approach~\cite{a2a-spec}. Agent Cards are JSON-LD documents hosted at URLs describing capabilities and endpoints. The agent's identity \emph{is} its URL. This couples identity to hosting: when agents migrate, URLs change, breaking references. Container orchestration, auto-scaling, and multi-region deployment become impossible without reintroducing centralized URL indirection.
+The A2A protocol, contributed to the Linux Foundation in 2025, takes a web-centric approach~\cite{a2a-spec}. Agent Cards are JSON-LD documents hosted at URLs describing capabilities and endpoints. The agent's identity \emph{is} its URL. This couples identity to hosting: when agents migrate, URLs change, breaking references. Container orchestration, auto-scaling, and multi-region deployment become impossible without reintroducing centralized URL indirection.
 
 LLM frameworks like LangChain focus on coordination, not identity~\cite{llm-mas-survey}. They assume stable within-process connectivity. No existing approach enables topology-independent identity with capability-based discovery.
 
@@ -626,7 +626,7 @@ Consul and etcd offer infrastructure-focused service discovery with identity/loc
 
 \subsection{Agent Protocols}
 
-Google's A2A protocol~\cite{a2a-spec} provides the contemporary agent interoperability standard. Agent Cards describe capabilities and endpoints; OAuth2 handles authentication. A2A excels at cross-organization interoperability and supports incremental adoption, but couples identity to hosting URL. Our scheme extends A2A with topology-independent identity while preserving its web-native design and adoption advantages.
+The A2A protocol~\cite{a2a-spec}, now under Linux Foundation governance, provides the contemporary agent interoperability standard. Agent Cards describe capabilities and endpoints; OAuth2 handles authentication. A2A excels at cross-organization interoperability and supports incremental adoption, but couples identity to hosting URL. Our scheme extends A2A with topology-independent identity while preserving its web-native design and adoption advantages.
 
 LLM agent frameworks (LangChain, CrewAI, AutoGen) focus on coordination patterns~\cite{llm-mas-survey,mas-collaboration-survey}---role assignment, context sharing, output aggregation. They assume pre-established connectivity rather than dynamic discovery. The \agenturi{} scheme fills the identity and discovery gap beneath these coordination frameworks, enabling the dynamic discovery that current frameworks lack.
 
