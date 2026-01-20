@@ -1,0 +1,40 @@
+{
+  "metadata": {
+    "generated_at": "2026-01-20T23:22:38.272660189+00:00",
+    "eval_version": "0.2.0",
+    "git_commit": null,
+    "machine": null
+  },
+  "expressiveness": null,
+  "discovery_prefix": {
+    "num_agents": 10000,
+    "num_queries": 1000,
+    "match_mode": "Prefix",
+    "mean_precision": 1.0,
+    "mean_recall": 1.0,
+    "mean_f1": 1.0,
+    "stddev_precision": 0.0,
+    "stddev_recall": 0.0,
+    "mean_result_size": 128.298,
+    "query_results": null
+  },
+  "discovery_exact": {
+    "num_agents": 10000,
+    "num_queries": 1000,
+    "match_mode": "Exact",
+    "mean_precision": 1.0,
+    "mean_recall": 1.0,
+    "mean_f1": 1.0,
+    "stddev_precision": 0.0,
+    "stddev_recall": 0.0,
+    "mean_result_size": 39.042,
+    "query_results": null
+  },
+  "expressiveness_flat": null,
+  "summary": {
+    "expressiveness_passed": false,
+    "discovery_passed": true,
+    "all_passed": false,
+    "failed_criteria": []
+  }
+}
