@@ -6,3 +6,9 @@
 *.txt
 *.md
 !README.md
+
+# Symlinks
+crates
+
+# Generated PDFs
+paper/*.pdf
