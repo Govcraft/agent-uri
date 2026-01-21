@@ -53,7 +53,8 @@
 \titlespacing*{\subsubsection}{0pt}{0.6em}{0.3em}
 
 %% Acronym macros for consistent terminology
-\newcommand{\acro}[1]{\textsc{#1}}
+%% Use upright small caps, falling back gracefully in bold/italic contexts
+\newcommand{\acro}[1]{\textnormal{\textsc{#1}}}
 \newcommand{\fipa}{\acro{fipa}}
 \newcommand{\dht}{\acro{dht}}
 \newcommand{\uri}{\acro{uri}}
