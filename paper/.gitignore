@@ -11,5 +11,5 @@
 *.fdb_latexmk
 *.synctex.gz
 
-# Keep the PDF for arXiv submission
-!main.pdf
+# PDF generated from source
+*.pdf
