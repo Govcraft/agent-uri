@@ -7,6 +7,18 @@
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 
+%% Microtypographic optimization - reduces rivers in justified text
+\usepackage[
+  activate={true,nocompatibility},
+  tracking=true,
+  kerning=true,
+  spacing=true,
+  factor=1100,
+  stretch=10,
+  shrink=10
+]{microtype}
+\microtypecontext{spacing=nonfrench}
+
 %% Packages
 \usepackage{listings}
 \usepackage{xcolor}
@@ -25,6 +37,12 @@
 %% Paragraph formatting
 \setlength{\parindent}{1.5em}
 \setlength{\parskip}{0.5em}
+
+%% Justification and hyphenation settings to reduce rivers
+\tolerance=1000              % Allow moderate flexibility in word spacing
+\emergencystretch=3em        % Additional stretch as last resort
+\hyphenpenalty=50            % Encourage hyphenation to avoid large spaces
+\exhyphenpenalty=50          % Same penalty for explicit hyphens
 
 %% Section formatting - numbered, bold
 \titleformat{\section}{\normalfont\fontsize{12}{14}\bfseries}{\thesection}{1em}{}
@@ -91,9 +109,8 @@
 \makeatother
 
 \begin{document}
-\sloppy
 
-\title{Agent Identity URI Scheme: Topology-Independent Naming\\and Capability-Based Discovery for Multi-Agent Systems}
+\title{Agent Identity URI Scheme:\\Topology-Independent Naming and Capability-Based Discovery\\for Multi-Agent Systems}
 
 \author{Roland R. Rodriguez, Jr.\\[0.3em]
 \small Independent Researcher\\
@@ -358,6 +375,14 @@ segment       = 1*( ALPHA / DIGIT / "-" )
 agent-id      = type-prefix suffix
 type-prefix   = "agent_"
 suffix        = 26base32char
+
+query         = *( pchar / "/" / "?" )
+fragment      = *( pchar / "/" / "?" )
+pchar         = unreserved / pct-encoded / sub-delims / ":" / "@"
+unreserved    = ALPHA / DIGIT / "-" / "." / "_" / "~"
+pct-encoded   = "%" HEXDIG HEXDIG
+sub-delims    = "!" / "$" / "&" / "'" / "(" / ")"
+              / "*" / "+" / "," / ";" / "="
 \end{lstlisting}
 
 The grammar enforces structural validity.
@@ -529,6 +554,10 @@ The payload contains:
 \label{tab:paseto-claims}
 \end{table}
 
+The optional \texttt{aud} claim restricts attestation validity to specific verifiers.
+For example, \texttt{aud: "api.globex.com"} limits the attestation to interactions with Globex's API, preventing replay to other parties.
+This enables issuing narrowly-scoped attestations for specific business relationships without granting broad authority.
+
 The \texttt{capabilities} claim constrains which capability paths the agent may register at.
 An attestation with \texttt{capabilities: ["workflow/approval"]} authorizes registration at \texttt{/workflow/approval} and any child path, but not \texttt{/workflow/review} or \texttt{/financial}.
 
@@ -590,6 +619,55 @@ Complete verification of an agent presenting \uri{} and attestation token:
 
 All checks must pass.
 Failure at any step rejects the attestation.
+
+\subsection{Security Considerations}
+
+This section examines threat vectors specific to the \texttt{agent://} scheme and discusses mitigations.
+
+\subsubsection{DHT Eclipse Attacks}
+
+An adversary controlling nodes surrounding a capability key could return false registration records or suppress legitimate ones.
+This is a general \dht{} concern; we inherit Kademlia's defenses.
+
+\textbf{Mitigations:}
+\begin{itemize}
+\item \textbf{Multi-path verification.} Query from diverse network positions; consistent results across paths indicate authenticity.
+\item \textbf{Attestation verification catches fakes.} Even if the \dht{} returns attacker-controlled records, signature verification against the trust root's published keys rejects fraudulent attestations.
+\item \textbf{Kademlia's redundancy.} Records are stored on $k$ closest nodes; eclipsing requires controlling a significant fraction of the network.
+\end{itemize}
+
+The attestation layer provides defense-in-depth: \dht{} manipulation can cause denial of service (hiding legitimate agents) but cannot cause acceptance of unauthorized agents.
+
+\subsubsection{Trust Root Key Compromise}
+
+A compromised trust root signing key enables issuing fraudulent attestations for arbitrary agents and capabilities under that trust root.
+
+\textbf{Mitigations:}
+\begin{itemize}
+\item \textbf{Key revocation.} Trust roots publish a \texttt{revoked\_keys} list at their well-known endpoint. Verifiers check this list before accepting attestations signed by any key.
+\item \textbf{Time-bounded attestations.} The \texttt{exp} claim limits blast radius; compromised keys can only mint attestations valid until rotation.
+\item \textbf{Key rotation with overlap.} Trust roots should rotate keys periodically, publishing new keys before retiring old ones. Overlapping validity windows ensure continuous operation.
+\item \textbf{Hardware security modules.} Production deployments should protect signing keys with HSMs, limiting exposure to compromise.
+\end{itemize}
+
+Key compromise affects only the compromised trust root's agents.
+Cross-trust-root isolation prevents lateral movement: compromising \texttt{acme.com}'s key grants no authority over \texttt{globex.com}'s agents.
+
+\subsubsection{Query Privacy}
+
+\dht{} queries reveal requester interest in specific capabilities.
+An adversary monitoring network traffic learns which capabilities a requester seeks, potentially enabling competitive intelligence or targeted attacks.
+
+\textbf{Trade-offs:}
+\begin{itemize}
+\item \textbf{Onion routing for queries.} Route queries through multiple hops to obscure originator. Adds latency; provides strong privacy.
+\item \textbf{Query batching.} Include decoy queries alongside real ones. Reduces signal; increases bandwidth.
+\item \textbf{Local caching.} Cache discovery results aggressively. Reduces query frequency; stale results possible.
+\end{itemize}
+
+Privacy and verification exist in tension: verifying attestations requires knowing what capability is claimed, which reveals the query.
+This tension is noted as future work (Section~\ref{sec:future}).
+For deployments where query privacy is paramount, private information retrieval techniques may apply but are beyond this specification's scope.
 
 
 %% ============================================================================
@@ -689,39 +767,57 @@ Removing trust root from key derivation (\texttt{key = SHA256(capability\_path)}
 Queries return agents from unrelated trust roots, destroying precision.
 The recall ``improvement'' is illusory---those agents are not trusted.
 
-\subsection{Identity Stability}
+\textbf{Expected Degradation in Production.}
+The evaluation uses synthetic data with perfect ground truth: registrations exactly match agent capabilities, and agents remain online throughout measurement.
+Real deployments will exhibit degradation from several sources:
 
-\textbf{Question:} Does the \uri{} scheme provide topology-independent identity?
+\begin{enumerate}
+\item \textbf{Capability drift.} Agents update capabilities without re-registering. If 10\% of agents have drifted capabilities, recall drops to approximately 0.9 as some relevant agents are no longer discoverable under their registered paths.
 
-\textbf{Method:} Formal proofs establishing properties of the scheme.
+\item \textbf{Semantic mismatch.} Query paths may not exactly match registration paths. An agent registered at \texttt{/workflow/approval/invoice} is not found by a query for \texttt{/finance/approval}.
 
-\begin{theorem}[Identity Preservation]
-For any agent $a$ with \uri{} $u$, migration $M(a, e_1, e_2)$ from endpoint $e_1$ to $e_2$ does not change $u$.
-\end{theorem}
+\item \textbf{Stale registrations.} Agents go offline but registrations persist until TTL expires. Discovered agents may be unreachable.
+\end{enumerate}
 
-\begin{proof}
-The \uri{} $u = \texttt{agent://}T/C/I$ where $T$=trust\_root, $C$=capability\_path, $I$=agent\_id.
-Migration changes only the \dht{} record $(\texttt{dht\_key}(u), \texttt{endpoint})$.
-The \uri{} components $T$, $C$, $I$ are independent of endpoint.
-Therefore $u$ is unchanged by migration.
-\end{proof}
+Precision remains 1.0 regardless of these factors: attestation verification filters any registration that fails cryptographic checks.
+Recall is the affected metric.
+Mitigation strategies include aggressive TTL values (hours rather than days), periodic re-registration heartbeats, and client-side retry logic for stale endpoints.
 
-\begin{theorem}[Trust Boundary]
-If an agent changes trust root from $T_1$ to $T_2$, its \uri{} changes and existing attestations become invalid.
-\end{theorem}
+\subsection{Identity Stability and Failure Modes}
 
-\begin{proof}
-Original \uri{} $u_1 = \texttt{agent://}T_1/C/I$.
-New \uri{} $u_2 = \texttt{agent://}T_2/C/I$.
-By identity definition, $\text{identity}(u_1) \neq \text{identity}(u_2)$.
-Existing attestation has $\texttt{iss}=T_1$, $\texttt{sub}=u_1$.
-Verification of $u_2$ fails: $\texttt{iss}=T_1 \neq T_2=\texttt{trust\_root}(u_2)$.
-The agent must obtain new attestation from $T_2$.
-\end{proof}
+The \uri{} scheme provides topology-independent identity by construction: the \uri{} contains trust root, capability path, and agent ID---none of which include endpoint information.
+Migration changes only the \dht{} record; the \uri{} remains stable.
+An agent's identity ($u = \texttt{agent://}T/C/I$) survives any number of endpoint changes because $T$, $C$, and $I$ are independent of network location.
 
-This is intentional.
-Trust root changes represent organizational authority changes, not infrastructure migration.
-They should require re-attestation.
+Trust root changes are intentionally \emph{not} transparent.
+If an agent changes from trust root $T_1$ to $T_2$, its identity changes: $u_1 \neq u_2$.
+This is correct behavior---organizational authority changes should require re-attestation, not silent migration.
+
+Rather than formal proofs of these properties (which hold by construction), we analyze failure modes that affect practical deployments:
+
+\textbf{Failure Mode 1: Trust Root Unavailability.}
+If the trust root's well-known endpoint is temporarily unavailable, verifiers cannot fetch fresh keys.
+\emph{Mitigation:} Verifiers cache keys with TTL; cached keys remain valid until expiration.
+\emph{Degraded operation:} New agents from that trust root cannot be verified until the endpoint recovers.
+\emph{Recovery:} Automatic once the endpoint returns; no manual intervention needed.
+
+\textbf{Failure Mode 2: Attestation Expiration Mid-Session.}
+Long-running interactions may span attestation lifetime.
+\emph{Mitigation:} Agents should refresh attestations before expiration (the \texttt{exp} claim signals when renewal is needed).
+\emph{Degraded operation:} Verifier rejects requests with expired attestation.
+\emph{Recovery:} Agent obtains fresh attestation from trust root; interaction resumes.
+
+\textbf{Failure Mode 3: DHT Partition.}
+Network partition isolates \dht{} segments; registrations become unreachable from some network locations.
+\emph{Mitigation:} Kademlia's $k$-replication ensures multiple copies across the network.
+\emph{Degraded operation:} Discovery may return incomplete results during partition.
+\emph{Recovery:} Kademlia self-heals when partition resolves; no data loss if $k > 1$.
+
+\textbf{Failure Mode 4: Trust Root Key Rotation.}
+Trust root rotates signing key; old attestations remain in circulation.
+\emph{Mitigation:} Well-known endpoint publishes multiple keys with validity periods (\texttt{not\_before}/\texttt{not\_after}).
+\emph{Degraded operation:} None if validity windows overlap.
+\emph{Best practice:} Rotate keys with overlap period; re-issue attestations before old key expires.
 
 \subsection{Scalability}
 
@@ -819,6 +915,37 @@ Sabater and Sierra survey computational trust and reputation models~\cite{sabate
 Our trust model is institutional rather than behavioral: trust roots are organizations making formal attestations, not agents accumulating reputation scores.
 This matches enterprise deployment patterns where organizational accountability matters~\cite{ramchurn2004trust}.
 
+\subsection{Summary Comparison}
+
+Table~\ref{tab:related-comparison} summarizes how existing approaches address the requirements from Section~2.3.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Approach} & \textbf{R1} & \textbf{R2} & \textbf{R3} & \textbf{R4} & \textbf{R5} \\
+ & Topology & Capability & Decentral. & Scoping & Verifiable \\
+\midrule
+\fipa{} \df{} & No & Yes & No & No & No \\
+A2A Protocol & No & No & No & No & No \\
+\did{}s & Yes & No & Yes & No & Partial \\
+\dns{}-SD & No & Yes & No & No & No \\
+Consul & No & Partial & No & No & No \\
+\textbf{agent:// (ours)} & \textbf{Yes} & \textbf{Yes} & \textbf{Yes} & \textbf{Yes} & \textbf{Yes} \\
+\bottomrule
+\end{tabular}
+\caption{Requirement satisfaction by approach. R1: topology independence; R2: capability-based discovery; R3: decentralized resolution; R4: organizational scoping; R5: cryptographically verifiable claims.}
+\label{tab:related-comparison}
+\end{table}
+
+No existing approach satisfies all requirements.
+\fipa{} \df{} provides capability semantics but centralizes control.
+A2A addresses interoperability but binds identity to \uri{} endpoints.
+\did{}s provide decentralized identity but lack capability discovery.
+\dns{}-SD and Consul are infrastructure-level, not agent-level.
+The \texttt{agent://} scheme is the first to address all five requirements in an integrated design.
+
 
 %% ============================================================================
 %% DISCUSSION AND LIMITATIONS
@@ -851,12 +978,50 @@ This is comparable to operating a certificate authority for TLS, but adds operat
 \textbf{\dht{} participation incentives.}
 The scheme relies on \dht{} nodes storing and serving registration records.
 Why would operators run \dht{} nodes?
-Self-interest (you must participate to be discoverable) provides baseline incentive, but free-riding concerns remain for large deployments.
+
+Three incentive models apply:
+
+\begin{enumerate}
+\item \textbf{Reciprocity-based.} Nodes only serve queries from peers who also serve them (tit-for-tat).
+BitTorrent's Mainline \dht{} demonstrates this model's viability at scale: millions of nodes participate because reciprocity is enforced at the protocol level.
+
+\item \textbf{Stake-based.} Trust roots stake reputation or deposit to participate; misbehavior (dropping queries, serving false records) forfeits stake.
+This requires a coordination layer beyond the base \dht{} protocol.
+
+\item \textbf{Utility-derived.} Organizations participate because discovery of their own agents requires \dht{} presence.
+If you want others to find your agents, you must contribute to the network that enables discovery.
+IPFS demonstrates this model: organizations running IPFS gateways gain discoverability for their content.
+\end{enumerate}
+
+The specification does not mandate an incentive model---this is a deployment-time policy choice.
+For enterprise deployments, utility-derived incentives may suffice (organizations have business reasons to be discoverable).
+For open deployments, reciprocity or stake mechanisms may be needed to prevent free-riding.
+This is an underspecified aspect of the design, noted as future work.
 
 \textbf{No global capability ontology.}
 Each trust root defines its own capability namespace.
-Cross-organization interoperability requires bilateral agreement on path semantics or a shared ontology.
-This is intentional (avoiding global governance) but limits plug-and-play federation.
+If \texttt{acme.com/workflow/approval} and \texttt{globex.com/process/authorize} denote the same capability, cross-organization discovery fails silently---queries find only exact path matches.
+
+This is intentional: avoiding global governance prevents political capture and governance bottlenecks.
+However, it limits plug-and-play federation.
+
+A lightweight coordination mechanism could address this: \emph{Capability Mapping Services}.
+Third parties (industry consortia, standards bodies) publish equivalence mappings:
+
+\begin{lstlisting}
+{
+  "acme.com/workflow/approval": [
+    "globex.com/process/authorize",
+    "initech.com/approvals/workflow"
+  ]
+}
+\end{lstlisting}
+
+Requesters consult mapping services to expand queries across equivalent paths.
+No global ontology is required; mappings are opt-in and domain-specific.
+This approach has advantages over a global ontology: domain expertise stays with domain experts, there is no governance bottleneck, and the system degrades gracefully (works without mappings, better with them).
+
+Standardizing capability mapping service discovery and format is noted as future work.
 
 \textbf{\dht{} poisoning risk.}
 Malicious actors could register fake agents at popular capability paths.
@@ -864,6 +1029,7 @@ Attestation verification filters invalid registrations, but verification require
 Rate limiting and proof-of-work could mitigate but are not specified.
 
 \subsection{Future Work}
+\label{sec:future}
 
 \textbf{Privacy-preserving discovery.}
 Can agents register capabilities without revealing identity until matched?
@@ -875,7 +1041,31 @@ Who maintains such an ontology and how it evolves are open governance questions.
 
 \textbf{Integration with A2A.}
 The A2A protocol is gaining adoption~\cite{a2a-spec}.
-Specifying how agent \uri{}s integrate with Agent Cards (as stable identity alongside \uri{} endpoints) would accelerate practical deployment.
+A2A Agent Cards contain an \texttt{endpoints} field with service \uri{}s for communication.
+We propose extending Agent Cards with an \texttt{agent\_uri} field providing stable identity:
+
+\begin{lstlisting}
+{
+  "name": "Invoice Approval Agent",
+  "agent_uri": "agent://acme.com/workflow/approval/agent_01h...",
+  "endpoints": [
+    {"url": "https://agents.acme.com/v1/approval", "protocol": "https"},
+    {"url": "grpc://agents.acme.com:50051", "protocol": "grpc"}
+  ],
+  "attestation": "v4.public.eyJpc3MiOiJhY21lLmNvbSIs..."
+}
+\end{lstlisting}
+
+The integration flow:
+(1)~Requester discovers agents via \texttt{agent://} \uri{} resolution, obtaining \dht{} records.
+(2)~Records include Agent Card \uri{} or embedded Agent Card.
+(3)~Agent Card provides current endpoints (HTTPS, gRPC, WebSocket) for communication.
+(4)~Attestation token in the Agent Card enables capability verification.
+
+A2A provides communication semantics (how to talk to agents); the \texttt{agent://} scheme provides identity semantics (which agent you're talking to).
+The combination yields stable identity with flexible transport---agents can update endpoints without breaking identity references.
+
+Specifying this integration formally and building reference implementations would accelerate practical deployment.
 
 
 %% ============================================================================
