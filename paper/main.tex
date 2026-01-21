@@ -112,7 +112,7 @@
 
 \title{Agent Identity URI Scheme:\\Topology-Independent Naming and Capability-Based Discovery\\for Multi-Agent Systems}
 
-\author{Roland R. Rodriguez, Jr.\\[0.3em]
+\author{Roland R. Rodriguez, Jr.\footnote{Preprint. Feedback welcome, particularly on \dht{} participation incentive models (Section~8.2) and capability mapping service design (Section~8.2). Contact: \textit{rrrodzilla@proton.me}}\\[0.3em]
 \small Independent Researcher\\
 \small\textit{rrrodzilla@proton.me}}
 
@@ -375,6 +375,8 @@ segment       = 1*( ALPHA / DIGIT / "-" )
 agent-id      = type-prefix suffix
 type-prefix   = "agent_"
 suffix        = 26base32char
+base32char    = ALPHA / "2" / "3" / "4" / "5" / "6" / "7"
+                ; Base32 alphabet excluding I, L, O, U (case-insensitive)
 
 query         = *( pchar / "/" / "?" )
 fragment      = *( pchar / "/" / "?" )
@@ -557,6 +559,19 @@ The payload contains:
 The optional \texttt{aud} claim restricts attestation validity to specific verifiers.
 For example, \texttt{aud: "api.globex.com"} limits the attestation to interactions with Globex's API, preventing replay to other parties.
 This enables issuing narrowly-scoped attestations for specific business relationships without granting broad authority.
+
+\textbf{When to use \texttt{aud}.}
+Audience restriction is appropriate for high-value transactions (financial approvals, contract signing), sensitive data access (personal information, trade secrets), and compliance-driven interactions where audit trails must demonstrate specific authorization.
+Conversely, general-purpose agents handling public services, discovery responses, or low-risk operations should omit \texttt{aud} to maximize interoperability.
+
+\textbf{Multiple parties.}
+When an agent interacts with multiple specific parties, it can hold multiple attestations with different \texttt{aud} values---one per relationship.
+Alternatively, agents with broad interaction patterns should use a general attestation (no \texttt{aud}) for routine operations and request audience-restricted attestations only for sensitive interactions.
+
+\textbf{Verification behavior.}
+If \texttt{aud} is present in the attestation, the verifier \emph{must} match: a verifier not named in \texttt{aud} rejects the attestation.
+If \texttt{aud} is absent, any verifier accepts the attestation (subject to other claim checks).
+This asymmetry ensures that audience restriction is opt-in per attestation while remaining invisible to general-purpose verification flows.
 
 The \texttt{capabilities} claim constrains which capability paths the agent may register at.
 An attestation with \texttt{capabilities: ["workflow/approval"]} authorizes registration at \texttt{/workflow/approval} and any child path, but not \texttt{/workflow/review} or \texttt{/financial}.
@@ -762,6 +777,20 @@ With 10,000 agents across 50 categories, prefix queries average 128 agents (incl
 The 3.3$\times$ ratio reflects hierarchical accumulation: prefix queries return agents at matching and child paths.
 For deployments requiring smaller result sets, pagination or result limits can be applied without affecting precision.
 
+\textbf{Verification Cost at Scale.}
+The 128-agent average for prefix queries raises a practical question: what is the verification cost for large result sets?
+Each attestation verification requires one Ed25519 signature check, which completes in approximately 50 microseconds on modern hardware.
+Verifying 128 attestations thus requires approximately 6.4 milliseconds---negligible compared to network round-trip latency (typically 10--100ms) and entirely dominated by subsequent agent interactions.
+
+Several patterns reduce verification overhead further:
+\emph{Lazy verification} verifies attestations on first contact rather than at discovery time, amortizing cost across actual interactions.
+\emph{Sampling} verifies a random subset for bulk operations where statistical confidence suffices.
+\emph{Caching} stores verified attestations until expiration, eliminating re-verification for repeat interactions.
+
+For larger deployments, result sets scale linearly with agents per category.
+A deployment with 100,000 agents across 50 capability categories would average approximately 1,280 results for broad prefix queries.
+At this scale, pagination becomes essential---not for verification cost (still under 100ms for full verification) but for network transfer and client-side processing.
+
 \textbf{Ablation (Global Keys without Trust Root).}
 Removing trust root from key derivation (\texttt{key = SHA256(capability\_path)} only) causes cross-organization pollution.
 Queries return agents from unrelated trust roots, destroying precision.
@@ -818,6 +847,26 @@ Trust root rotates signing key; old attestations remain in circulation.
 \emph{Mitigation:} Well-known endpoint publishes multiple keys with validity periods (\texttt{not\_before}/\texttt{not\_after}).
 \emph{Degraded operation:} None if validity windows overlap.
 \emph{Best practice:} Rotate keys with overlap period; re-issue attestations before old key expires.
+
+\textbf{Compound Failure Modes.}
+Individual failures are straightforward to diagnose; compound failures require more careful analysis.
+
+\emph{Key Rotation + \dht{} Partition.}
+A trust root rotates its signing key while the network is partitioned.
+\dht{} segments on one side of the partition receive the new key; segments on the other retain only the old key.
+Agents in different segments present attestations signed by different keys, causing verification failures when cross-partition communication resumes.
+\emph{Mitigation:} Overlapping key validity periods (new key valid before old key expires) ensure both keys verify correctly during the transition.
+Verifiers should accept attestations signed by any non-revoked key within its validity window.
+\emph{Recovery:} When the partition heals, key propagation completes and normal operation resumes automatically.
+
+\emph{Attestation Expiration + Migration.}
+An agent migrates to a new endpoint while its attestation approaches expiration.
+The migration succeeds (DHT record updated with new endpoint), but the attestation expires before the agent can serve requests at the new location.
+Verifiers reject the newly-migrated agent despite valid registration.
+\emph{Mitigation:} Refresh attestations \emph{before} migration.
+Operational rule: never migrate with less than 10\% of attestation TTL remaining.
+A 30-day attestation should be refreshed by day 27; migration should complete before day 27 or wait until after refresh.
+\emph{Best practice:} Migration checklists should include attestation validity verification as a precondition.
 
 \subsection{Scalability}
 
@@ -953,6 +1002,46 @@ The \texttt{agent://} scheme is the first to address all five requirements in an
 
 \section{Discussion and Limitations}
 
+\subsection{Deployment Walkthrough}
+
+The invoice-approval agent introduced in Section~1 provides a concrete example of the \texttt{agent://} scheme operating through its complete lifecycle.
+
+\textbf{1. Creation.}
+Acme Corp provisions an invoice approval agent, generating TypeID \texttt{agent\_01h455vb4pex5vsknk084sn02q}.
+The full \uri{} becomes \url{agent://acme.com/workflow/approval/invoice/agent_01h455vb4pex5vsknk084sn02q}.
+
+\textbf{2. Attestation.}
+Acme's trust root issues a \paseto{} token binding the agent to capability path \texttt{/workflow/approval/invoice} with 30-day expiration.
+The attestation's \texttt{capabilities} claim authorizes registration at this path and descendants.
+
+\textbf{3. Registration.}
+The agent registers at the \dht{} key derived from \texttt{SHA256("acme.com" || "/" || "workflow/approval/invoice")}, storing its current endpoints (\texttt{https://agents.acme.com/v1/approvals}) and attestation token.
+
+\textbf{4. Discovery.}
+Partner organization Globex queries for \texttt{/workflow/approval} under \texttt{acme.com}.
+The \dht{} returns registration records for all agents at that path and descendants, including Acme's invoice approval agent.
+
+\textbf{5. Verification.}
+Globex fetches Acme's public key from \texttt{https://acme.com/.well-known/agent-keys.json}, verifies the attestation signature, confirms the \texttt{capabilities} claim covers \texttt{/workflow/approval/invoice}, and checks expiration.
+Verification succeeds; the agent is trusted.
+
+\textbf{6. Interaction.}
+Globex's procurement agent sends an invoice approval request to the discovered endpoint.
+The agents communicate using A2A or other protocols; the \texttt{agent://} \uri{} provided stable identity for discovery.
+
+\textbf{7. Migration.}
+Six months later, Acme migrates to a new cloud provider.
+The agent updates its \dht{} record with the new endpoint (\texttt{https://agents-new.acme.com/v1/approvals}).
+The \uri{} remains unchanged.
+Globex's cached reference still resolves---to the new endpoint.
+
+\textbf{8. Attestation Refresh.}
+At day 25, the agent requests a fresh attestation from Acme's trust root.
+The old attestation remains valid until day 30; the new attestation is valid for the next 30 days.
+No service interruption occurs.
+
+This lifecycle demonstrates topology independence (step 7), capability-based discovery (step 4), and cryptographic verification (step 5) working together in a realistic enterprise scenario.
+
 \subsection{When to Use Agent URIs}
 
 The \texttt{agent://} \uri{} scheme is most valuable when:
@@ -1020,6 +1109,19 @@ Third parties (industry consortia, standards bodies) publish equivalence mapping
 Requesters consult mapping services to expand queries across equivalent paths.
 No global ontology is required; mappings are opt-in and domain-specific.
 This approach has advantages over a global ontology: domain expertise stays with domain experts, there is no governance bottleneck, and the system degrades gracefully (works without mappings, better with them).
+
+\textbf{Mapping Service Discovery.}
+How does a requester discover relevant mapping services?
+We propose a layered approach:
+(1)~Trust roots optionally publish their own mappings at a well-known endpoint: \texttt{https://\{trust-root\}/.well-known/capability-mappings.json}.
+(2)~Trust roots may reference third-party mapping services they endorse.
+(3)~Industry registries (analogous to CA certificate lists) can aggregate mapping services for specific domains---healthcare, finance, logistics---providing curated equivalences for their communities.
+
+\textbf{Conflict Resolution.}
+When multiple mapping services provide conflicting information (mapping service A says path X equals Y, mapping service B says X does \emph{not} equal Y), resolution follows requester policy.
+If mappings agree, union semantics apply: query all equivalent paths and merge results.
+If mappings contradict, the requester decides which mapping service to trust for their use case.
+This is a feature, not a bug: different communities may legitimately have different equivalence judgments, and no global authority should override local domain expertise.
 
 Standardizing capability mapping service discovery and format is noted as future work.
 
