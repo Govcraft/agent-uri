@@ -1,6 +1,7 @@
-# Hidden files and directories (except .gitignore)
+# Hidden files and directories (except .gitignore and .gitkeep)
 .*
 !.gitignore
+!.gitkeep
 
 # Text and markdown files (except README.md)
 *.txt
@@ -12,3 +13,11 @@ crates
 
 # Generated PDFs
 paper/*.pdf
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Eval cache files (keep .gitkeep)
+evals/corpus-extraction/data/cache/*.cache

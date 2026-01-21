@@ -1,0 +1,39 @@
+[project]
+name = "corpus-extraction"
+version = "0.2.0"
+description = "Extract tool definitions from agent frameworks for Evaluation 1: Capability Expressiveness"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    # Core frameworks (existing)
+    "langchain-community>=0.3.0",
+    "langchain-core>=0.3.0",
+    "smolagents>=1.24.0",
+    "torch>=2.9.1",
+    "transformers[agents]>=4.57.6",
+    # New frameworks for expanded corpus
+    "crewai-tools>=0.40.0",
+    "autogen-ext>=0.4.0",
+]
+
+# Note: semantic-kernel>=1.39.0 requires pre-release dependencies
+# Install manually with: uv pip install --prerelease=allow semantic-kernel>=1.39.0
+
+[project.scripts]
+extract-langchain = "scripts.extract_langchain:main"
+extract-smolagents = "scripts.extract_smolagents:main"
+extract-mcp = "scripts.extract_mcp:main"
+extract-mcp-community = "scripts.extract_mcp_community:main"
+extract-crewai = "scripts.extract_crewai:main"
+extract-semantic-kernel = "scripts.extract_semantic_kernel:main"
+extract-autogen = "scripts.extract_autogen:main"
+generate-synthetic = "scripts.generate_synthetic_tools:main"
+extract-all = "scripts.extract_all:main"
+merge-corpus = "scripts.merge_corpus:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["scripts"]
