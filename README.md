@@ -19,6 +19,8 @@ agent://acme.com/workflow/approval/agent_01h8xyz...
 
 This repository contains the formal specification and evaluation tooling that validates the scheme against 513 production tools from major agent frameworks.
 
+**Rust implementation**: [agent-uri-rs](https://github.com/Govcraft/agent-uri-rs)
+
 ## Quick Start
 
 Run the evaluation corpus extraction:
