@@ -65,6 +65,7 @@
 \newcommand{\mas}{\acro{mas}}
 \newcommand{\dns}{\acro{dns}}
 \newcommand{\abnf}{\acro{abnf}}
+\newcommand{\nanda}{\acro{nanda}}
 
 %% Theorem environments
 \theoremstyle{definition}
@@ -113,7 +114,7 @@
 
 \title{Agent Identity URI Scheme:\\Topology-Independent Naming and Capability-Based Discovery\\for Multi-Agent Systems}
 
-\author{Roland R. Rodriguez, Jr.\footnote{Preprint. Feedback welcome, particularly on \dht{} participation incentive models (Section~8.2) and capability mapping service design (Section~8.2). Contact: \textit{rrrodzilla@proton.me}}\\[0.3em]
+\author{Roland R. Rodriguez, Jr.\footnote{Preprint. Feedback welcome, particularly on \dht{} participation incentive models (Section~8.3) and capability mapping service design (Section~8.3). Contact: \textit{rrrodzilla@proton.me}}\\[0.3em]
 \small Independent Researcher\\
 \small\textit{rrrodzilla@proton.me}}
 
@@ -122,7 +123,7 @@
 \begin{abstract}
 Multi-agent systems face a fundamental architectural flaw: agent identity is bound to network location.
 When agents migrate between providers, scale across instances, or federate across organizations, \uri{}-based identity schemes break references, fragment audit trails, and require centralized coordination.
-We propose the \texttt{agent://} \uri{} scheme, which decouples identity from topology through three orthogonal components: a trust root establishing organizational authority, a hierarchical capability path enabling semantic discovery, and a sortable unique identifier providing stable reference.
+We propose the \texttt{agent://} \uri{} scheme, which decouples identity from topology through three identity-defining components: a trust root establishing organizational authority, a hierarchical capability path enabling semantic discovery, and a sortable unique identifier providing stable reference.
 
 The scheme enables capability-based discovery through \dht{} key derivation, where queries return agents by what they do rather than where they are.
 Trust-root scoping prevents cross-organization pollution while permitting federation when desired.
@@ -130,9 +131,9 @@ Cryptographic attestation via \paseto{} tokens binds capability claims to agent 
 
 We evaluate the scheme across four dimensions.
 On capability expressiveness, the grammar achieves 100\% coverage on 369 production tools from five agent frameworks with zero namespace collision.
-On discovery precision, trust-scoped prefix matching achieves perfect F1=1.0 across 10,000 agents with result sets averaging 128 agents for prefix queries and 39 for exact queries.
-On identity stability, we prove that migration preserves identity and resolution completes in $O(\log N)$ hops.
-On performance, all operations complete in under 5 microseconds, orders of magnitude below network latency.
+In a lookup-semantics simulation, trust-scoped prefix matching exactly reproduces its generated ground truth across 10,000 registrations, with result sets averaging 128 agents for prefix queries and 39 for exact queries.
+On identity stability, endpoint migration preserves identity by construction; under standard Kademlia assumptions, each lookup has expected $O(\log N)$ overlay hops.
+Local parsing and key-derivation primitives complete in under 7 microseconds in our benchmark environment.
 The \texttt{agent://} \uri{} scheme provides a formally-specified, practically-evaluated foundation for decentralized agent identity and capability-based discovery.
 \end{abstract}
 
@@ -168,7 +169,8 @@ Thirty years of multi-agent systems research has not addressed this fundamental 
 The \fipa{} Directory Facilitator assumes a single platform with centralized registration~\cite{fipa-ams}.
 The A2A protocol binds agent identity to Agent Card \uri{}s~\cite{a2a-spec}.
 Decentralized Identifiers provide generic identity primitives but lack capability semantics for agent discovery~\cite{did-core}.
-Each approach either centralizes control, couples identity to topology, or ignores the capability-based discovery that agents require.
+The \nanda{} Index federates agent registries at internet scale but leaves the naming layer itself unspecified: no grammar, no normalization rules, no capability semantics in the name~\cite{nanda-index}.
+Each approach centralizes control, couples identity to topology, or omits the capability semantics that agent discovery requires.
 
 We propose the \texttt{agent://} \uri{} scheme, designed from first principles to separate concerns:
 
@@ -179,6 +181,7 @@ Migration updates a \dht{} record; the \uri{} remains stable.
 \textbf{Capability-based discovery.}
 The capability path \texttt{/workflow/approval} enables queries like ``find agents that can approve workflows.''
 \dht{} key derivation from capability paths provides $O(\log N)$ lookup without centralized registries.
+The path is constitutive identity material: changing it creates a different agent and requires a new Agent ID and attestation.
 
 \textbf{Trust-root federation.}
 The authority component \texttt{acme.com} identifies the organization vouching for the agent.
@@ -194,11 +197,11 @@ Our evaluation demonstrates that these properties hold in practice:
 \begin{enumerate}
 \item \textbf{Expressiveness.} The capability path grammar represents 100\% of 369 production tools from LangChain, CrewAI, MCP, AutoGen, and smolagents with zero namespace collision.
 
-\item \textbf{Discovery precision.} Trust-scoped prefix matching achieves F1=1.0 across 10,000 agents with result sets averaging 128 agents for broad queries and 39 for targeted queries.
+\item \textbf{Lookup semantics.} Trust-scoped prefix matching exactly reproduces generated ground truth across 10,000 registrations, with result sets averaging 128 agents for broad queries and 39 for targeted queries.
 
-\item \textbf{Identity stability.} We prove formally that migration preserves identity and resolution completes in $O(\log N)$ hops regardless of migration history.
+\item \textbf{Identity stability.} Endpoint migration preserves identity by construction; path or trust-root changes deliberately produce a new identity.
 
-\item \textbf{Performance.} \uri{} parsing, canonicalization, and prefix matching complete in under 5 microseconds, negligible compared to network latency.
+\item \textbf{Performance.} Local parsing and key-derivation primitives complete in under 7 microseconds, negligible compared to network latency.
 \end{enumerate}
 
 The contribution is not incremental improvement but architectural correction.
@@ -215,6 +218,8 @@ This section establishes the technical context and derives requirements from con
 
 \subsection{Agent Identity in Multi-Agent Systems}
 
+Multi-agent systems research has concentrated on agent reasoning and interaction: \acro{bdi} architectures~\cite{rao1995bdi}, coordination, negotiation, and game-theoretic foundations~\cite{wooldridge-mas,shoham-leyton-brown}.
+Infrastructure received less sustained attention.
 The Foundation for Intelligent Physical Agents (\fipa{}) specification, developed in the late 1990s, remains the most complete formalization of agent infrastructure~\cite{fipa-acl,fipa-ams}.
 \fipa{} defines two directory services: the Agent Management System (\ams{}) tracks agent lifecycle within a platform, and the Directory Facilitator (\df{}) registers agent capabilities for discovery.
 
@@ -229,6 +234,7 @@ Migration requires re-registration.
 Audit logs referencing old identities become ambiguous: was it the same agent or a different one?
 
 Modern agent systems inherit this conflation.
+Surveys of LLM-based multi-agent systems catalogue a rapidly growing framework landscape~\cite{llm-mas-survey,mas-collaboration-survey}; naming and discovery infrastructure receives little attention in either the frameworks or the surveys.
 The A2A protocol identifies agents by their Agent Card \uri{}~\cite{a2a-spec}.
 LangChain tools are identified by their Python module path~\cite{langchain}.
 MCP servers are identified by their transport endpoint~\cite{mcp}.
@@ -328,15 +334,17 @@ The path \texttt{/workflow/approval/invoice} indicates specialization: workflow 
 Capability paths support prefix matching.
 A query for \texttt{/workflow/approval} returns agents at that path and all child paths (\texttt{/workflow/approval/invoice}, \texttt{/workflow/approval/expense}).
 This enables discovery at varying granularity---like asking ``find me any specialist in cardiology'' rather than ``find me Dr. Smith at Boston General.''
+The capability path is also part of the agent's identity. Reclassifying an implementation under another path denotes a different agent; the issuer must mint a new Agent ID and attestation rather than reuse the old ID under the new path.
 
 \textbf{Agent Identifier.}
-The final path segment is a TypeID~\cite{typeid}: a type prefix (\texttt{agent\_}) followed by a base32-encoded UUIDv7~\cite{uuidv7}.
+The final path segment is a TypeID~\cite{typeid}: a semantic type-class prefix followed by an underscore and a base32-encoded UUIDv7~\cite{uuidv7}.
+The core classes are \texttt{llm}, \texttt{rule}, \texttt{human}, \texttt{composite}, \texttt{sensor}, \texttt{actuator}, and \texttt{hybrid}; lowercase extension classes permit domain-specific types. The existing \texttt{agent\_} form remains valid as the generic extension class \texttt{agent}.
 TypeIDs are globally unique, lexicographically sortable by creation time, and \uri{}-safe.
 The type prefix provides runtime type checking; the UUIDv7 suffix ensures uniqueness without coordination.
 
 \textbf{Query String.}
 Optional parameters for version negotiation, feature flags, or other metadata.
-Not part of identity---two \uri{}s differing only in query string may reference the same agent with different interaction parameters.
+Not part of identity---two \uri{}s differing only in query string denote the same agent with different interaction parameters.
 
 \textbf{Fragment.}
 Optional sub-agent reference.
@@ -349,14 +357,15 @@ Canonicalization applies:
 
 \begin{enumerate}
 \item \textbf{Scheme:} Lowercase (\texttt{agent}, not \texttt{AGENT})
-\item \textbf{Trust root:} Lowercase, no trailing dot
-\item \textbf{Capability path:} Lowercase, no trailing slash, percent-decoding of unreserved characters
-\item \textbf{Agent ID:} Lowercase (base32 is case-insensitive)
+\item \textbf{Trust root:} DNS names are lowercase with no trailing dot; IPv4 uses dotted-decimal form; IPv6 literals use RFC~5952 canonical text in brackets; ports are preserved and no default port is inferred or stripped
+\item \textbf{Capability path:} Lowercase by grammar, with no trailing slash
+\item \textbf{Agent ID:} Lowercase by grammar
 \item \textbf{Query and fragment:} Stripped (not part of identity)
 \end{enumerate}
 
 The canonical form is used for \dht{} key derivation.
 Different surface representations resolve to the same agent if their canonical forms match.
+Domain trust roots are RECOMMENDED for public deployment because they support stable organizational control and \texttt{.well-known} key publication. IP literals and explicit ports are supported for private, constrained, and development deployments, but they are identity material: changing or removing a port, or replacing an IP address, changes the canonical trust root, the agent identity, and its \dht{} keys.
 
 \subsection{Formal Specification}
 
@@ -366,18 +375,25 @@ The \uri{} syntax in \abnf{} (RFC 5234):
 agent-uri     = "agent://" trust-root "/" capability-path
                 "/" agent-id [ "?" query ] [ "#" fragment ]
 
-trust-root    = hostname
+trust-root    = host [ ":" port ]
+host          = hostname / IPv4address / IP-literal
 hostname      = label *( "." label )
-label         = ALPHA *( ALPHA / DIGIT / "-" )
+label         = 1*63( ALPHA / DIGIT / "-" )
 
-capability-path = segment *( "/" segment )
-segment       = 1*( ALPHA / DIGIT / "-" )
+capability-path = path-segment *31( "/" path-segment )
+path-segment  = 1*64( LOWER / DIGIT / "-" )
 
-agent-id      = type-prefix suffix
-type-prefix   = "agent_"
-suffix        = 26base32char
-base32char    = ALPHA / "2" / "3" / "4" / "5" / "6" / "7"
-                ; Base32 alphabet excluding I, L, O, U (case-insensitive)
+agent-id      = agent-prefix "_" type-suffix
+agent-prefix  = type-class *( "_" type-modifier )
+type-class    = "llm" / "rule" / "human" / "composite"
+              / "sensor" / "actuator" / "hybrid" / extension-class
+type-modifier = 1*LOWER
+extension-class = 2*LOWER
+type-suffix   = first-char 25base32char
+first-char    = %x30-37
+base32char    = DIGIT / %x61-68 / %x6A-6B / %x6D-6E
+              / %x70-74 / %x76-7A
+LOWER         = %x61-7A
 
 query         = *( pchar / "/" / "?" )
 fragment      = *( pchar / "/" / "?" )
@@ -421,18 +437,19 @@ This is deliberate: organizations can see only what they explicitly query for, m
 Given a trust root and capability path, any node can compute the key and query the \dht{} directly.
 No metadata lookup is required.
 
-For prefix queries, keys are derived at each level of the capability path.
-A query for \texttt{/workflow/approval} with prefix matching queries keys for \texttt{/workflow/approval}, \texttt{/workflow/approval/*}, and so on, collecting results across the subtree.
+SHA-256 destroys lexical adjacency, so descendants cannot be enumerated from a parent hash.
+Instead, registration materializes the hierarchy: a record at path $c_1/\ldots/c_d$ is written to the key for every prefix $c_1, c_1/c_2, \ldots, c_1/\ldots/c_d$.
+A prefix query then performs one ordinary exact-key lookup at the requested ancestor.
 
 \subsection{Registration Protocol}
 
-An agent registers by storing a registration record at the \dht{} key for its capability path:
+An agent registers by storing a registration record at the key for its exact capability path and every ancestor key:
 
 \begin{lstlisting}
 Registration {
     agent_uri: AgentUri,
     endpoints: Vec<Endpoint>,
-    attestation: Option<String>,  // PASETO token
+    attestation: String,          // PASETO token
     expires_at: Timestamp,
     registered_at: Timestamp,
 }
@@ -444,6 +461,7 @@ This precision improves discovery accuracy.
 
 Registration requires presenting a valid attestation token (Section~\ref{sec:security}).
 The \dht{} nodes verify the attestation before storing the record, preventing registration of unattested capability claims.
+The exact and ancestor writes are atomic in the reference in-memory indexing layer. A distributed backend must either tolerate transient divergence between those keys or add a coordination protocol; the base scheme does not claim multi-key atomicity across Kademlia nodes. Ancestor materialization produces $O(d)$ write amplification for a path of depth $d$ and concentrates load at broad ancestor keys; deployments therefore need capacity limits, sharding, or pagination for popular roots.
 
 \subsection{Lookup Protocol}
 
@@ -451,8 +469,8 @@ Discovery proceeds in three steps:
 
 \begin{enumerate}
 \item \textbf{Key derivation.} Compute \dht{} key from trust root and capability path.
-\item \textbf{DHT lookup.} Query Kademlia~\cite{kademlia} for records at that key (exact match) or keys in the subtree (prefix match).
-\item \textbf{Result filtering.} Optionally verify attestations on returned records; filter by query parameters.
+\item \textbf{DHT lookup.} Query Kademlia~\cite{kademlia} once at that key. For prefix mode, ancestor materialization supplies descendants in the returned bucket; exact mode filters that bucket to equal paths.
+\item \textbf{Result filtering.} Verify attestations on returned records and filter by query parameters.
 \end{enumerate}
 
 Prefix matching returns agents registered at the queried path and all descendant paths.
@@ -463,34 +481,12 @@ No global key derivation exists---trust boundaries are explicit.
 
 \subsection{Resolution Guarantees}
 
-Resolution inherits Kademlia's properties:
+Under the standard Kademlia routing-table and connectivity assumptions, one exact-key lookup requires expected $O(\log N)$ overlay hops, where $N$ is the number of \dht{} nodes~\cite{kademlia}.
+Prefix lookup has the same routing shape because it reads one materialized ancestor key; response transfer and verification remain proportional to the returned bucket size.
 
-\begin{theorem}[Bounded Resolution]
-Resolution of any agent \uri{} terminates in $O(\log N)$ \dht{} hops, where $N$ is the number of \dht{} nodes.
-\end{theorem}
+Resolution cost is independent of migration history: an agent that has migrated 100 times derives the same keys as one that never migrated.
 
-\begin{proof}
-\dht{} key derivation produces a 256-bit hash.
-Kademlia lookup proceeds by iteratively querying nodes closer to the target key in XOR distance.
-Each iteration at least halves the distance to the target.
-After $O(\log N)$ iterations, we reach nodes responsible for the key, which return registered endpoints.
-\end{proof}
-
-\begin{corollary}
-Resolution cost is independent of migration history.
-An agent that has migrated 100 times has the same resolution cost as one that never migrated.
-\end{corollary}
-
-\begin{theorem}[Eventual Consistency]
-After migration with \dht{} record update, all subsequent lookups return the new endpoint within time $T_{\text{prop}}$, where $T_{\text{prop}} \leq k \cdot \text{RTT}_{\max}$.
-\end{theorem}
-
-\begin{proof}[Proof sketch]
-The agent updates its \dht{} record via PUT.
-Kademlia replicates to $k$ closest nodes.
-After propagation completes (bounded by $k$ round trips), all replicas hold the updated endpoint.
-Subsequent lookups query these replicas.
-\end{proof}
+Propagation after endpoint migration depends on the concrete backend's replication, retry, churn, and cache policies. We therefore make no fixed wall-clock consistency bound. Migration history does not alter key derivation or the number of lookup targets.
 
 
 %% ============================================================================
@@ -546,7 +542,7 @@ The payload contains:
 \textbf{Claim} & \textbf{Type} & \textbf{Description} \\
 \midrule
 \texttt{iss} & string & Issuing trust root \\
-\texttt{sub} & string & Agent \uri{} attested \\
+\texttt{agent\_uri} & string & Canonical agent \uri{} attested \\
 \texttt{aud} & string? & Audience restriction \\
 \texttt{iat} & datetime & Issued-at time \\
 \texttt{exp} & datetime & Expiration time \\
@@ -572,31 +568,40 @@ Alternatively, agents with broad interaction patterns should use a general attes
 \textbf{Verification behavior.}
 If \texttt{aud} is present in the attestation, the verifier \emph{must} match: a verifier not named in \texttt{aud} rejects the attestation.
 If \texttt{aud} is absent, any verifier accepts the attestation (subject to other claim checks).
-This asymmetry ensures that audience restriction is opt-in per attestation while remaining invisible to general-purpose verification flows.
+This asymmetry makes audience restriction opt-in per attestation. A general verification call without explicit audience context rejects an audience-restricted token.
 
-The \texttt{capabilities} claim constrains which capability paths the agent may register at.
-An attestation with \texttt{capabilities: ["workflow/approval"]} authorizes registration at \texttt{/workflow/approval} and any child path, but not \texttt{/workflow/review} or \texttt{/financial}.
+The \texttt{capabilities} claim constrains operations within the identity encoded by \texttt{agent\_uri}.
+Every entry must equal the URI capability path or be its descendant. Ancestor, sibling, and unrelated grants are invalid.
+This removes broad ancestor grants shared across a fleet and therefore increases issuance volume: each identity receives its own scoped token. Issuance requires only local claim serialization and signing, and the additional operational cost is accepted to avoid an ancestor grant authorizing identities outside its subject's namespace.
 
 \subsection{Capability Binding}
 
-Verification checks that the agent's \uri{} capability path is covered by at least one entry in the attestation's \texttt{capabilities} claim:
+Verification first constrains every claim to the subject URI path $C$:
+
+\begin{multline}
+\text{scoped}(c,C) := c = C \;\lor\; c.\text{starts\_with}(C \| \texttt{"/"})
+\end{multline}
+
+It then checks whether at least one valid claim covers the requested operation path:
 
 \begin{multline}
 \text{covered}(\texttt{path}, \texttt{caps}) := \\
-\exists c \in \texttt{caps}: \texttt{path}.\text{starts\_with}(c)
+\exists c \in \texttt{caps}: c = \texttt{path} \;\lor\;
+\texttt{path}.\text{starts\_with}(c \| \texttt{"/"})
 \end{multline}
 
-An attestation with \texttt{capabilities: ["workflow"]} covers:
+For a subject URI at \texttt{/workflow/approval}, an attestation with \texttt{capabilities: ["workflow/approval"]} covers:
 \begin{itemize}
-\item \texttt{/workflow} (exact match)
-\item \texttt{/workflow/approval} (prefix match)
-\item \texttt{/workflow/approval/invoice} (prefix match)
+\item \texttt{/workflow/approval} (exact match)
+\item \texttt{/workflow/approval/invoice} (descendant)
 \end{itemize}
 
 But not:
 \begin{itemize}
-\item \texttt{/financial} (no prefix relationship)
-\item \texttt{/work} (partial string match insufficient)
+\item \texttt{/workflow} (broader than the identity)
+\item \texttt{/workflow/review} (sibling)
+\item \texttt{/workflow/approvals} (partial final-segment match)
+\item \texttt{/financial} (unrelated)
 \end{itemize}
 
 \subsection{Trust Federation}
@@ -628,9 +633,11 @@ Complete verification of an agent presenting \uri{} and attestation token:
 \item Fetch/cache verification key from trust\_root's well-known endpoint
 \item Verify \paseto{} signature using the key
 \item Check \texttt{exp} $>$ current time (not expired)
-\item Check \texttt{iss} == \texttt{trust\_root} from \uri{}
-\item Check \texttt{sub} == full agent \uri{}
-\item Check \texttt{capabilities} covers the \uri{}'s \texttt{capability\_path}
+\item Check \texttt{iss} == the complete canonical \texttt{trust\_root} authority from \uri{}, including any explicit port
+\item Check \texttt{agent\_uri} == canonical full agent \uri{}
+\item Check every capability equals the URI path or is its descendant
+\item Check at least one capability covers the requested operation or registration path
+\item If \texttt{aud} is present, require an explicit exact audience match
 \end{enumerate}
 
 All checks must pass.
@@ -745,13 +752,13 @@ Category prefixes provide natural namespace separation.
 
 \textbf{Ablation (Flat Namespace).}
 Removing hierarchy and mapping each tool to a single segment still achieves zero collisions on this corpus, because modern frameworks use descriptive, prefixed names (\texttt{slack\_post\_message}, \texttt{puppeteer\_navigate}).
-However, synthetic collision tests show that hierarchical namespacing prevents collisions that flat namespaces cannot, validating the design for future ecosystem growth.
+We keep a separate 196-entry synthetic stress corpus out of the production result. It intentionally contains duplicates and normalization-equivalent spellings. The hierarchical mapper produces 23 collision buckets (11.7\%) and the flat mapper 20 (10.2\%); hierarchy does not repair collisions already present within one category. This stress result identifies the need for source-qualified disambiguation rather than supporting a stronger collision claim.
 
-\subsection{Discovery Precision}
+\subsection{Lookup-Semantics Correctness}
 
-\textbf{Question:} Does capability-based \dht{} routing return agents that can actually handle a task?
+\textbf{Question:} Does the ancestor-key index return exactly the registrations defined by exact and segment-prefix semantics?
 
-\textbf{Method:} We simulated a \dht{} with 10,000 agents distributed across 50 capability categories and issued 1,000 queries, comparing returned results to ground truth.
+\textbf{Method:} We simulated the indexing layer with 10,000 generated registrations distributed across 50 capability categories and issued 1,000 queries, comparing returned records to ground truth computed from the same registered paths. Cryptographic registration checks are covered separately by integration tests. This is a correctness test of indexing semantics, not evidence that registrations describe real, online capabilities.
 
 \begin{table}[h]
 \centering
@@ -760,37 +767,24 @@ However, synthetic collision tests show that hierarchical namespacing prevents c
 \toprule
 \textbf{Metric} & \textbf{Threshold} & \textbf{Prefix} & \textbf{Exact} \\
 \midrule
-Precision & $\geq$ 0.80 & \textbf{1.0} & 1.0 \\
-Recall & $\geq$ 0.70 & \textbf{1.0} & 1.0 \\
-F1 & $\geq$ 0.75 & \textbf{1.0} & 1.0 \\
+Precision & $= 1.0$ & \textbf{1.0} & 1.0 \\
+Recall & $= 1.0$ & \textbf{1.0} & 1.0 \\
+F1 & $= 1.0$ & \textbf{1.0} & 1.0 \\
 Result set size & --- & \textbf{128.3} & 39.0 \\
 \bottomrule
 \end{tabular}
-\caption{Discovery precision results (N=10,000 agents, M=1,000 queries)}
+\caption{Lookup-semantics results (N=10,000 registrations, M=1,000 queries)}
 \label{tab:discovery}
 \end{table}
 
-The key finding: trust-root scoping ensures that returned agents are always from the expected organizational domain.
-Every returned agent was relevant (precision 1.0), and every relevant agent was found (recall 1.0), with zero variance across all 1,000 queries.
+The key finding is that the implementation reproduces the specified set semantics: every returned registration belongs to the queried path set and every registered member of that set is returned. The perfect scores are therefore expected for this internally generated ground truth.
 
 Result set sizes scale with agent density per capability category.
 With 10,000 agents across 50 categories, prefix queries average 128 agents (including all descendants) while exact queries average 39 agents.
 The 3.3$\times$ ratio reflects hierarchical accumulation: prefix queries return agents at matching and child paths.
 For deployments requiring smaller result sets, pagination or result limits can be applied without affecting precision.
 
-\textbf{Verification Cost at Scale.}
-The 128-agent average for prefix queries raises a practical question: what is the verification cost for large result sets?
-Each attestation verification requires one Ed25519 signature check, which completes in approximately 50 microseconds on modern hardware.
-Verifying 128 attestations thus requires approximately 6.4 milliseconds---negligible compared to network round-trip latency (typically 10--100ms) and entirely dominated by subsequent agent interactions.
-
-Several patterns reduce verification overhead further:
-\emph{Lazy verification} verifies attestations on first contact rather than at discovery time, amortizing cost across actual interactions.
-\emph{Sampling} verifies a random subset for bulk operations where statistical confidence suffices.
-\emph{Caching} stores verified attestations until expiration, eliminating re-verification for repeat interactions.
-
-For larger deployments, result sets scale linearly with agents per category.
-A deployment with 100,000 agents across 50 capability categories would average approximately 1,280 results for broad prefix queries.
-At this scale, pagination becomes essential---not for verification cost (still under 100ms for full verification) but for network transfer and client-side processing.
+The 128-registration average also exposes a systems cost not measured here: network transfer and attestation verification scale with result-set size. Production deployments require pagination and should benchmark signature verification on their own hardware; this paper does not extrapolate an unmeasured end-to-end latency.
 
 \textbf{Ablation (Global Keys without Trust Root).}
 Removing trust root from key derivation (\texttt{key = SHA256(capability\_path)} only) causes cross-organization pollution.
@@ -802,15 +796,14 @@ The evaluation uses synthetic data with perfect ground truth: registrations exac
 Real deployments will exhibit degradation from several sources:
 
 \begin{enumerate}
-\item \textbf{Capability drift.} Agents update capabilities without re-registering. If 10\% of agents have drifted capabilities, recall drops to approximately 0.9 as some relevant agents are no longer discoverable under their registered paths.
+\item \textbf{Capability drift.} Under the identity model, changing capability path creates a different agent and requires a new ID. A deployment that violates this rule may retain stale registrations, causing both false negatives and false positives.
 
 \item \textbf{Semantic mismatch.} Query paths may not exactly match registration paths. An agent registered at \texttt{/workflow/approval/invoice} is not found by a query for \texttt{/finance/approval}.
 
 \item \textbf{Stale registrations.} Agents go offline but registrations persist until TTL expires. Discovered agents may be unreachable.
 \end{enumerate}
 
-Precision remains 1.0 regardless of these factors: attestation verification filters any registration that fails cryptographic checks.
-Recall is the affected metric.
+Both precision and recall can degrade. Attestation proves what an issuer signed and constrains it to the URI identity path; it does not prove that an endpoint is online or behaviorally competent.
 Mitigation strategies include aggressive TTL values (hours rather than days), periodic re-registration heartbeats, and client-side retry logic for stale endpoints.
 
 \subsection{Identity Stability and Failure Modes}
@@ -822,6 +815,9 @@ An agent's identity ($u = \texttt{agent://}T/C/I$) survives any number of endpoi
 Trust root changes are intentionally \emph{not} transparent.
 If an agent changes from trust root $T_1$ to $T_2$, its identity changes: $u_1 \neq u_2$.
 This is correct behavior---organizational authority changes should require re-attestation, not silent migration.
+Capability-path changes are equally identity-defining. If $C_1 \neq C_2$, then \texttt{agent://}$T/C_1/I$ and \texttt{agent://}$T/C_2/I$ must not reuse the same $I$; the reclassified implementation is a different agent and receives a new Agent ID and attestation. The reference DHT rejects reuse of a trust-root/Agent-ID pair under another path.
+
+This choice trades audit continuity for unambiguous capability identity. An implementation that gains, loses, or is reclassified under a capability path starts a new identity, so audit systems cannot infer continuity from URI equality alone. A future attestation profile could carry an authenticated predecessor URI in the successor's token, allowing an issuer to assert lineage without treating two capability identities as the same agent. Until such a profile is standardized, applications that need continuity should record an explicit, issuer-authorized relationship between the old and new identities.
 
 Rather than formal proofs of these properties (which hold by construction), we analyze failure modes that affect practical deployments:
 
@@ -930,7 +926,8 @@ Where \did{}s are general-purpose, we are agent-specific---and that specificity 
 
 The Contract Net Protocol~\cite{smith1980contract} enables capability-based task allocation through manager-contractor negotiation.
 This protocol assumes agents can already communicate---it does not address how the manager discovers potential contractors in the first place.
-Our scheme provides the discovery layer that Contract Net requires.
+AgentNet decentralizes coordination among LLM agents through evolving directed-graph topologies~\cite{agentnet} and makes the same assumption: participants can already identify and reach one another.
+Our scheme provides the discovery layer that both require.
 
 \dns{}-SD and mDNS~\cite{dns-sd,rfc7558} work for local networks but do not scale to internet-wide agent discovery.
 Our \dht{}-based approach provides comparable semantics (service type as capability path) at global scale.
@@ -939,23 +936,35 @@ Service mesh discovery systems like Consul~\cite{consul} provide infrastructure-
 These systems discover services, not agents with capabilities.
 Our scheme adds semantic capability matching that infrastructure discovery cannot provide.
 
+Closest to our work, the \nanda{} Index proposes internet-scale agent discovery through a federated ``quilt'' of registries~\cite{nanda-index}.
+A lean, signed index record of at most 120 bytes maps an agent identifier to AgentFacts: self-describing verifiable-credential documents carrying capabilities, endpoints, and routing metadata.
+\nanda{} specifies the registry infrastructure that our specification deliberately leaves open, including federation across administrative domains, sub-second revocation, endpoint agility, and privacy-preserving resolution.
+What it leaves unspecified is naming.
+Agent names in the index are ad-hoc handles (\texttt{@company:shop}, \texttt{urn:agent:...}) with no published grammar, normalization rules, or capability semantics, and the index tier cannot answer capability-scoped queries because capabilities live a tier below, in AgentFacts documents.
+The designs are complementary: the \texttt{agent://} scheme is a candidate naming and identity layer for a \nanda{}-style index, contributing canonical names that carry trust and capability semantics plus deterministic index keys.
+A recent survey situates registry approaches (centralized, enterprise, and distributed) in the broader landscape~\cite{agent-registry-evolution}.
+DIAP explores an adjacent point in the design space: decentralized agent identity with zero-knowledge proofs over a hybrid peer-to-peer stack~\cite{diap}.
+
 \subsection{Decentralized Systems}
 
-We adopt Kademlia's $O(\log N)$ lookup guarantees directly~\cite{kademlia}.
+Under Kademlia's standard assumptions, we inherit expected $O(\log N)$ routing for each exact-key lookup~\cite{kademlia}.
 Our contribution is the key derivation scheme that maps trust-scoped capability paths to \dht{} keys, enabling semantic discovery over a content-addressed substrate.
 
 Hewitt's actor model provides location transparency---actors communicate by reference without knowing physical location~\cite{hewitt1973actors,agha1986actors}.
 Our scheme brings this property to internet-scale agent systems.
 The agent \uri{} is an actor reference; resolution finds current location.
 
-The libp2p networking stack provides Kademlia implementation and peer discovery~\cite{libp2p}.
-Our reference implementation builds on libp2p for \dht{} operations, demonstrating practical integration.
+The libp2p networking stack provides a production Kademlia implementation and peer discovery~\cite{libp2p}.
+Our reference implementation defines \dht{} operations against a transport-agnostic interface designed to admit a libp2p Kademlia backend; the discovery evaluation in Section~6 runs against an in-memory implementation of that interface.
 
 \subsection{Trust and Attestation}
 
 The W3C Verifiable Credentials data model provides general-purpose attestation~\cite{vc-data-model}.
 Our \paseto{} tokens are a specialized form: the issuer is the trust root, the subject is the agent \uri{}, and the claims include capability paths.
 We adopt VC's conceptual model with agent-specific semantics.
+\nanda{}'s AgentFacts apply the VC model to agent metadata at internet scale~\cite{nanda-index}, and a recent IETF draft extends the Entity Attestation Token with capability claims for agentic systems~\cite{ietf-eat-cap}.
+Both signal convergence on cryptographically verifiable capability claims; \paseto{} attestation is our deliberately minimal realization of the same requirement.
+Zero-trust identity frameworks for agentic AI~\cite{zero-trust-agents} and decentralized trust fabrics for cross-domain credential exchange~\cite{trust-fabric} argue that agent trust must be continuously verified rather than assumed; the verification flow of Section~5.5 takes the same posture.
 
 Dennis and Van Horn's capability model treats capabilities as unforgeable tokens granting specific permissions~\cite{dennis1966capabilities,miller2003capability}.
 Our capability paths are descriptive (what the agent can do) rather than authoritative (permission to do it).
@@ -964,6 +973,7 @@ The attestation token is the authoritative element, binding the descriptive path
 Sabater and Sierra survey computational trust and reputation models~\cite{sabater2005trust}.
 Our trust model is institutional rather than behavioral: trust roots are organizations making formal attestations, not agents accumulating reputation scores.
 This matches enterprise deployment patterns where organizational accountability matters~\cite{ramchurn2004trust}.
+Organizational models of multi-agent systems formalize institutions, roles, and norms~\cite{dignum2004agent,esteva2002islander}; the trust root serves as a lightweight institutional anchor in that tradition.
 
 \subsection{Summary Comparison}
 
@@ -982,6 +992,7 @@ A2A Protocol & No & No & No & No & No \\
 \did{}s & Yes & No & Yes & No & Partial \\
 \dns{}-SD & No & Yes & No & No & No \\
 Consul & No & Partial & No & No & No \\
+\nanda{} Index & Yes & Partial & Yes & Partial & Yes \\
 \textbf{agent:// (ours)} & \textbf{Yes} & \textbf{Yes} & \textbf{Yes} & \textbf{Yes} & \textbf{Yes} \\
 \bottomrule
 \end{tabular}
@@ -994,7 +1005,8 @@ No existing approach satisfies all requirements.
 A2A addresses interoperability but binds identity to \uri{} endpoints.
 \did{}s provide decentralized identity but lack capability discovery.
 \dns{}-SD and Consul are infrastructure-level, not agent-level.
-The \texttt{agent://} scheme is the first to address all five requirements in an integrated design.
+The \nanda{} Index comes closest: identity is topology-independent and claims are verifiable, but capability semantics live below the index tier and organizational scoping is registry policy rather than a structural property of the name.
+The \texttt{agent://} scheme addresses all five requirements in one integrated design.
 
 
 %% ============================================================================
@@ -1008,15 +1020,15 @@ The \texttt{agent://} scheme is the first to address all five requirements in an
 The invoice-approval agent introduced in Section~1 provides a concrete example of the \texttt{agent://} scheme operating through its complete lifecycle.
 
 \textbf{1. Creation.}
-Acme Corp provisions an invoice approval agent, generating TypeID \texttt{agent\_01h455vb4pex5vsknk084sn02q}.
+Acme Corp provisions an invoice approval agent, generating TypeID \texttt{agent\_01h455vb4pex5vsknk084sn02q}; \texttt{agent} is a generic extension class, while a deployment could instead select a core class such as \texttt{rule}.
 The full \uri{} becomes \url{agent://acme.com/workflow/approval/invoice/agent_01h455vb4pex5vsknk084sn02q}.
 
 \textbf{2. Attestation.}
 Acme's trust root issues a \paseto{} token binding the agent to capability path \texttt{/workflow/approval/invoice} with 30-day expiration.
-The attestation's \texttt{capabilities} claim authorizes registration at this path and descendants.
+The attestation's \texttt{capabilities} claim includes this exact identity path; narrower descendant grants may be added for operations, but registration remains bound to the subject URI.
 
 \textbf{3. Registration.}
-The agent registers at the \dht{} key derived from \texttt{SHA256("acme.com" || "/" || "workflow/approval/invoice")}, storing its current endpoints (\texttt{https://agents.acme.com/v1/approvals}) and attestation token.
+The agent stores the same signed record at the keys for \texttt{workflow}, \texttt{workflow/approval}, and \texttt{workflow/approval/invoice}, together with its current endpoint (\texttt{https://agents.acme.com/v1/approvals}).
 
 \textbf{4. Discovery.}
 Partner organization Globex queries for \texttt{/workflow/approval} under \texttt{acme.com}.
@@ -1060,6 +1072,15 @@ If audit logs must reference the same agent across time and infrastructure chang
 If agents' capability claims must be cryptographically verified rather than self-declared, the attestation model provides this assurance.
 
 \subsection{Limitations}
+
+\textbf{Reference implementation scope.}
+The current backend is a single-process, in-memory simulation of the indexing contract, not a deployed Kademlia network. It materializes ancestor keys and enforces attestations, capacity, TTL, and immutable path binding, but it does not measure network routing, churn, replication, cache consistency, or well-known key discovery. A libp2p backend and end-to-end deployment evaluation remain future work.
+
+\textbf{Corpus provenance.}
+The artifact records source labels and the extracted definitions but not pinned upstream package versions or commits for every framework snapshot. The 369-tool result is reproducible from the bundled corpus, but independently reconstructing the same upstream snapshot is not yet guaranteed. Future releases should record package versions, extraction dates, and source commits.
+
+\textbf{Trust-root discovery.}
+The scheme deliberately requires callers to select one or more trust roots; it does not specify a global authority-discovery mechanism. Cross-root search therefore depends on application policy, federation configuration, or a higher-level directory.
 
 \textbf{Trust root infrastructure required.}
 Organizations must operate trust root infrastructure: key management, attestation issuance, well-known endpoint hosting.
@@ -1184,7 +1205,7 @@ When capabilities must be verified, self-declaration is the only option.
 
 The \texttt{agent://} \uri{} scheme addresses these problems through principled separation of concerns.
 The trust root establishes organizational authority.
-The capability path describes what the agent does.
+The capability path describes what the agent does and is constitutive identity material; changing it creates a new agent identity.
 The agent identifier provides stable, sortable reference.
 Together, these components create topology-independent identity with built-in capability semantics.
 
@@ -1194,9 +1215,9 @@ Trust-root scoping prevents cross-organization pollution while permitting explic
 
 Our evaluation demonstrates that these properties hold in practice.
 The capability grammar achieves 100\% coverage on real-world tools.
-Discovery achieves perfect precision and recall across 10,000 agents.
-Identity provably survives migration.
-All operations complete in microseconds.
+The simulated ancestor-key index exactly reproduces generated lookup ground truth across 10,000 registrations.
+Endpoint-migration identity stability holds by construction.
+Measured local parsing and key-derivation primitives complete in microseconds.
 
 The \texttt{agent://} \uri{} scheme provides a formally-specified, practically-evaluated foundation for decentralized agent identity.
 Like \dns{} separated network names from addresses, enabling the internet we know today, we believe capability-addressed agent identity can enable the multi-agent systems of tomorrow.
